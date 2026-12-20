@@ -84,10 +84,20 @@ jobs:
           $sizeKb = [math]::Round((Get-Item $exePath).Length / 1KB, 1)
           Write-Host "Published SpeedBall.exe size: $sizeKb KB"
 
+          Remove-Item -Recurse -Force 'stage' -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path 'stage', 'dist' | Out-Null
+
           Copy-Item $exePath -Destination 'stage/SpeedBall.exe'
-          if (Test-Path 'LICENSE')   { Copy-Item 'LICENSE'   -Destination 'stage/LICENSE' }
-          if (Test-Path 'README.md') { Copy-Item 'README.md' -Destination 'stage/README.md' }
+          foreach ($doc in @('README.md', 'README.zh-CN.md', 'LICENSE')) {
+            if (Test-Path $doc) {
+              Copy-Item $doc -Destination "stage/$doc"
+            } else {
+              Write-Warning "Expected release documentation file missing: $doc"
+            }
+          }
+
+          Write-Host "Staged archive contents:"
+          Get-ChildItem 'stage' | Format-Table Name, Length -AutoSize
 
           $zipPath = "dist/${{ steps.meta.outputs.zip_name }}"
           Compress-Archive -Path 'stage/*' -DestinationPath $zipPath -CompressionLevel Optimal -Force
@@ -110,7 +120,30 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: PulseOrb ${{ steps.meta.outputs.tag }}
+          name: PulseOrb ${{ steps.meta.outputs.tag }} — Lightweight Zero-Driver Windows Monitor
+          body: |
+            ## PulseOrb ${{ steps.meta.outputs.tag }}
+
+            **Lightweight, zero-driver Windows desktop RAM booster & per-process network monitor** (`~465 KB` single-file binary, zero `.sys` drivers, zero third-party NuGet dependencies, zero telemetry).
+
+            ### Highlights
+            - **Built-in Bilingual UI (`English` / `简体中文`)** — auto-detects Windows display language with zero-restart hot-switching from the orb or tray menu.
+            - **4 Holistic Themes (`Obsidian` · `Frost` · `Hud` · `Aurora`)** — coordinated orb renderers, fonts, borders, radii, and 36-second sparkline styles.
+            - **Intuitive Controls** — single-click opens the 4-way edge-adaptive console (multi-monitor & 125%–200% DPI aware); double-click frees RAM with two-phase sweep arc, 14 spark particles, spring drop-in, rolling counter, and direction-adaptive Toast.
+            - **Zero-Driver Per-Process Network Speed** — native `Microsoft-Windows-Kernel-Network` ETW with automatic virtual/tunnel adapter filtering (Clash, Mihomo, Tailscale, Hyper-V, etc.).
+            - **Desktop Automation & Safety** — anti-misclick inline process confirmation, Auto Free RAM (≥82%), edge auto-hide, and UAC-free admin auto-start via Windows Scheduled Task.
+
+            ### Download & Quick Start
+            1. Download **`${{ steps.meta.outputs.zip_name }}`** below (includes `SpeedBall.exe`, `README.md`, `README.zh-CN.md`, and `LICENSE`).
+            2. Extract and run `SpeedBall.exe` on Windows 10 (1809+) or Windows 11 (`x64`) with [.NET 6.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/6.0/runtime).
+            3. Optional: verify integrity using `SHA256SUMS.txt`:
+               ```powershell
+               Get-FileHash .\${{ steps.meta.outputs.zip_name }} -Algorithm SHA256
+               ```
+
+            📖 Documentation: [English README](https://github.com/pangtianlu/PulseOrb/blob/${{ steps.meta.outputs.tag }}/README.md) · [简体中文文档](https://github.com/pangtianlu/PulseOrb/blob/${{ steps.meta.outputs.tag }}/README.zh-CN.md)
+
+            ---
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}

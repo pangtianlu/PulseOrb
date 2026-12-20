@@ -46,9 +46,12 @@ public partial class App : WpfApplication
             }
 
             _settings = AppSettings.Load();
+            L.SetLanguage(_settings.Language);
+            _settings.Language = L.ConfiguredLanguage;
             ThemeManager.ApplyTheme(_settings.ThemeName);
             _settings.ThemeName = ThemeManager.Current.Id;
             SetupTrayIcon();
+            L.LanguageChanged += OnLanguageChanged;
 
             _ballWindow = new BallWindow(_settings, UpdateTrayIconPercent);
             _ballWindow.Show();
@@ -62,6 +65,7 @@ public partial class App : WpfApplication
 
     protected override void OnExit(ExitEventArgs e)
     {
+        L.LanguageChanged -= OnLanguageChanged;
         UnregisterGlobalExceptionHandlers();
         base.OnExit(e);
     }
@@ -191,20 +195,29 @@ public partial class App : WpfApplication
         _trayIcon = new Forms.NotifyIcon
         {
             Visible = true,
-            Text = "SpeedBall · 双击释放内存",
-            Icon = CreateBallIcon(0)
+            Icon = CreateBallIcon(0),
+            ContextMenuStrip = BuildTrayContextMenu()
         };
+        RefreshTrayTooltip();
 
+        _trayIcon.DoubleClick += async (_, _) =>
+        {
+            if (_ballWindow != null) await _ballWindow.TriggerBoostAsync();
+        };
+    }
+
+    private Forms.ContextMenuStrip BuildTrayContextMenu()
+    {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("释放内存", null, async (_, _) =>
+        menu.Items.Add(L.Get("Menu.Boost"), null, async (_, _) =>
         {
             if (_ballWindow != null) await _ballWindow.TriggerBoostAsync();
         });
-        menu.Items.Add("清理缓存", null, async (_, _) =>
+        menu.Items.Add(L.Get("Menu.CleanCache"), null, async (_, _) =>
         {
             if (_ballWindow != null) await _ballWindow.TriggerJunkCleanAsync();
         });
-        menu.Items.Add("详情面板", null, (_, _) =>
+        menu.Items.Add(L.Get("Menu.Details"), null, (_, _) =>
         {
             if (_ballWindow == null) return;
             if (!_ballWindow.IsVisible)
@@ -214,7 +227,7 @@ public partial class App : WpfApplication
             }
             _ballWindow.ToggleDetailPopup();
         });
-        menu.Items.Add("显示 / 隐藏", null, (_, _) =>
+        menu.Items.Add(L.Get("Menu.ShowHide"), null, (_, _) =>
         {
             if (_ballWindow == null) return;
             if (_ballWindow.IsVisible) _ballWindow.HideBallAndPopup();
@@ -223,10 +236,10 @@ public partial class App : WpfApplication
 
         menu.Items.Add(new Forms.ToolStripSeparator());
 
-        var modeMenu = new Forms.ToolStripMenuItem("形态");
-        var modeCapsule = new Forms.ToolStripMenuItem("双联胶囊", null, (_, _) => _ballWindow?.SetDisplayMode(BallDisplayMode.Capsule));
-        var modeOrb = new Forms.ToolStripMenuItem("独立圆球", null, (_, _) => _ballWindow?.SetDisplayMode(BallDisplayMode.OrbOnly));
-        var modePill = new Forms.ToolStripMenuItem("极简条", null, (_, _) => _ballWindow?.SetDisplayMode(BallDisplayMode.MiniPill));
+        var modeMenu = new Forms.ToolStripMenuItem(L.Get("Menu.Mode"));
+        var modeCapsule = new Forms.ToolStripMenuItem(L.Get("Menu.Mode.Capsule"), null, (_, _) => _ballWindow?.SetDisplayMode(BallDisplayMode.Capsule));
+        var modeOrb = new Forms.ToolStripMenuItem(L.Get("Menu.Mode.Orb"), null, (_, _) => _ballWindow?.SetDisplayMode(BallDisplayMode.OrbOnly));
+        var modePill = new Forms.ToolStripMenuItem(L.Get("Menu.Mode.Pill"), null, (_, _) => _ballWindow?.SetDisplayMode(BallDisplayMode.MiniPill));
         modeMenu.DropDownItems.AddRange(new Forms.ToolStripItem[] { modeCapsule, modeOrb, modePill });
         modeMenu.DropDownOpening += (_, _) =>
         {
@@ -237,11 +250,11 @@ public partial class App : WpfApplication
         };
         menu.Items.Add(modeMenu);
 
-        var themeMenu = new Forms.ToolStripMenuItem("主题");
-        var themeObsidian = new Forms.ToolStripMenuItem("黑曜石", null, (_, _) => _ballWindow?.SwitchTheme("Obsidian"));
-        var themeFrost = new Forms.ToolStripMenuItem("冰川白", null, (_, _) => _ballWindow?.SwitchTheme("Frost"));
-        var themeHud = new Forms.ToolStripMenuItem("仪表盘", null, (_, _) => _ballWindow?.SwitchTheme("Hud"));
-        var themeAurora = new Forms.ToolStripMenuItem("极光", null, (_, _) => _ballWindow?.SwitchTheme("Aurora"));
+        var themeMenu = new Forms.ToolStripMenuItem(L.Get("Menu.Theme"));
+        var themeObsidian = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Obsidian"), null, (_, _) => _ballWindow?.SwitchTheme("Obsidian"));
+        var themeFrost = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Frost"), null, (_, _) => _ballWindow?.SwitchTheme("Frost"));
+        var themeHud = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Hud"), null, (_, _) => _ballWindow?.SwitchTheme("Hud"));
+        var themeAurora = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Aurora"), null, (_, _) => _ballWindow?.SwitchTheme("Aurora"));
         themeMenu.DropDownItems.AddRange(new Forms.ToolStripItem[] { themeObsidian, themeFrost, themeHud, themeAurora });
         themeMenu.DropDownOpening += (_, _) =>
         {
@@ -253,9 +266,25 @@ public partial class App : WpfApplication
         };
         menu.Items.Add(themeMenu);
 
-        menu.Items.Add("重置位置", null, (_, _) => _ballWindow?.ResetPosition());
+        var langMenu = new Forms.ToolStripMenuItem(L.Get("Menu.Language"));
+        var langAuto = new Forms.ToolStripMenuItem(L.Get("Menu.Lang.Auto"), null, (_, _) => _ballWindow?.SwitchLanguage(L.LangAuto));
+        var langEn = new Forms.ToolStripMenuItem(L.Get("Menu.Lang.En"), null, (_, _) => _ballWindow?.SwitchLanguage(L.LangEn));
+        var langZh = new Forms.ToolStripMenuItem(L.Get("Menu.Lang.Zh"), null, (_, _) => _ballWindow?.SwitchLanguage(L.LangZh));
+        langMenu.DropDownItems.AddRange(new Forms.ToolStripItem[] { langAuto, langEn, langZh });
+        void SyncLangChecks()
+        {
+            string activeLang = L.ConfiguredLanguage;
+            langAuto.Checked = string.Equals(activeLang, L.LangAuto, StringComparison.OrdinalIgnoreCase);
+            langEn.Checked = string.Equals(activeLang, L.LangEn, StringComparison.OrdinalIgnoreCase);
+            langZh.Checked = string.Equals(activeLang, L.LangZh, StringComparison.OrdinalIgnoreCase);
+        }
+        SyncLangChecks();
+        langMenu.DropDownOpening += (_, _) => SyncLangChecks();
+        menu.Items.Add(langMenu);
 
-        var autoStartItem = new Forms.ToolStripMenuItem("开机启动")
+        menu.Items.Add(L.Get("Menu.ResetPos"), null, (_, _) => _ballWindow?.ResetPosition());
+
+        var autoStartItem = new Forms.ToolStripMenuItem(L.Get("Menu.AutoStart"))
         {
             CheckOnClick = true,
             Checked = AppSettings.IsAutoStartEnabled()
@@ -263,7 +292,7 @@ public partial class App : WpfApplication
         autoStartItem.Click += (_, _) => AppSettings.SetAutoStart(autoStartItem.Checked);
         menu.Items.Add(autoStartItem);
 
-        var adminItem = new Forms.ToolStripMenuItem("管理员模式", null, (_, _) => _ballWindow?.RestartAsAdmin());
+        var adminItem = new Forms.ToolStripMenuItem(L.Get("Menu.RunAsAdmin"), null, (_, _) => _ballWindow?.RestartAsAdmin());
         menu.Items.Add(adminItem);
 
         menu.Opening += (_, _) =>
@@ -273,13 +302,37 @@ public partial class App : WpfApplication
         };
 
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出", null, (_, _) => ExitApp());
+        menu.Items.Add(L.Get("Menu.Exit"), null, (_, _) => ExitApp());
 
-        _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += async (_, _) =>
+        return menu;
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_trayIcon == null || Dispatcher.HasShutdownStarted) return;
+        _ = Dispatcher.InvokeAsync(RefreshTrayForLanguage, DispatcherPriority.Normal);
+    }
+
+    private void RefreshTrayForLanguage()
+    {
+        if (_trayIcon == null) return;
+        var oldMenu = _trayIcon.ContextMenuStrip;
+        _trayIcon.ContextMenuStrip = BuildTrayContextMenu();
+        oldMenu?.Dispose();
+        RefreshTrayTooltip();
+    }
+
+    private void RefreshTrayTooltip()
+    {
+        if (_trayIcon == null) return;
+        try
         {
-            if (_ballWindow != null) await _ballWindow.TriggerBoostAsync();
-        };
+            string tooltip = _lastTrayPct >= 0
+                ? L.Format("Tray.TooltipMem", _lastTrayPct)
+                : L.Get("Tray.TooltipIdle");
+            _trayIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
+        }
+        catch { }
     }
 
     private int _lastTrayPct = -1;
@@ -291,7 +344,7 @@ public partial class App : WpfApplication
         {
             var old = _trayIcon.Icon;
             _trayIcon.Icon = CreateBallIcon(memPct);
-            _trayIcon.Text = $"SpeedBall · 内存 {memPct}%";
+            RefreshTrayTooltip();
             old?.Dispose();
         }
         catch { }
@@ -333,11 +386,15 @@ public partial class App : WpfApplication
 
     public void ExitApp()
     {
+        L.LanguageChanged -= OnLanguageChanged;
         _settings.Save();
         _ballWindow?.ClosePopupAndSelf();
         if (_trayIcon != null)
         {
             _trayIcon.Visible = false;
+            var oldMenu = _trayIcon.ContextMenuStrip;
+            _trayIcon.ContextMenuStrip = null;
+            oldMenu?.Dispose();
             _trayIcon.Dispose();
             _trayIcon = null;
         }

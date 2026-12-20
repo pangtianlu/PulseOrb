@@ -35,12 +35,56 @@ public sealed class ProcessNetworkTracker : IDisposable
     private Thread? _consumerThread;
     private EventRecordCallback? _callbackDelegate;
     private EventTraceBufferCallback? _bufferCallbackDelegate;
+    private enum StatusKind
+    {
+        NotStarted,
+        NeedAdmin,
+        StartFailed,
+        ProviderFailed,
+        OpenFailed,
+        Active,
+        CustomError
+    }
+
+    private sealed class StatusState
+    {
+        public StatusKind Kind { get; }
+        public long Code { get; }
+        public string? CustomMessage { get; }
+
+        public StatusState(StatusKind kind, long code = 0, string? customMessage = null)
+        {
+            Kind = kind;
+            Code = code;
+            CustomMessage = customMessage;
+        }
+    }
+
     private volatile bool _isActive;
-    private volatile string _statusNote = "未启动";
+    private volatile StatusState _status = new(StatusKind.NotStarted);
     private volatile bool _disposed;
 
     public bool IsActive => _isActive;
-    public string StatusNote => _statusNote;
+    public string StatusNote
+    {
+        get
+        {
+            var s = _status;
+            return s.Kind switch
+            {
+                StatusKind.NotStarted => L.Get("Etw.NotStarted"),
+                StatusKind.NeedAdmin => L.Get("Etw.NeedAdmin"),
+                StatusKind.StartFailed => L.Format("Etw.StartFailed", s.Code),
+                StatusKind.ProviderFailed => L.Format("Etw.ProviderFailed", s.Code),
+                StatusKind.OpenFailed => s.Code != 0
+                    ? $"{L.Get("Etw.OpenFailed")}({s.Code})"
+                    : L.Get("Etw.OpenFailed"),
+                StatusKind.Active => L.Get("Etw.Active"),
+                StatusKind.CustomError => s.CustomMessage ?? "",
+                _ => L.Get("Etw.NotStarted")
+            };
+        }
+    }
 
     public void Start()
     {
@@ -80,7 +124,9 @@ public sealed class ProcessNetworkTracker : IDisposable
                     {
                         _sessionHandle = 0;
                         _isActive = false;
-                        _statusNote = status == 5 ? "需要管理员权限开启单进程网速" : $"ETW 启动失败({status})";
+                        _status = status == 5
+                            ? new StatusState(StatusKind.NeedAdmin)
+                            : new StatusState(StatusKind.StartFailed, status);
                         return;
                     }
                 }
@@ -106,7 +152,7 @@ public sealed class ProcessNetworkTracker : IDisposable
                     StopExistingSession(_sessionHandle);
                     _sessionHandle = 0;
                     _isActive = false;
-                    _statusNote = $"ETW Provider 启用失败({enableStatus})";
+                    _status = new StatusState(StatusKind.ProviderFailed, enableStatus);
                     return;
                 }
 
@@ -128,12 +174,12 @@ public sealed class ProcessNetworkTracker : IDisposable
                     StopExistingSession(_sessionHandle);
                     _sessionHandle = 0;
                     _isActive = false;
-                    _statusNote = err != 0 ? $"ETW OpenTrace 失败({err})" : "ETW OpenTrace 失败";
+                    _status = new StatusState(StatusKind.OpenFailed, err);
                     return;
                 }
 
                 _isActive = true;
-                _statusNote = "ETW 实时单进程网速已开启";
+                _status = new StatusState(StatusKind.Active);
                 lock (_sampleLock)
                 {
                     _lastSnapshotTime = DateTime.UtcNow;
@@ -162,7 +208,7 @@ public sealed class ProcessNetworkTracker : IDisposable
                 StopExistingSession(_sessionHandle);
                 _sessionHandle = 0;
                 _isActive = false;
-                _statusNote = ex.Message;
+                _status = new StatusState(StatusKind.CustomError, customMessage: ex.Message);
             }
         }
     }

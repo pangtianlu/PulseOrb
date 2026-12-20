@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -46,6 +47,10 @@ public sealed class ProcessRowVm : INotifyPropertyChanged
     private Visibility _locateVisibility = Visibility.Collapsed;
     private Visibility _killIconVisibility = Visibility.Visible;
     private Visibility _shieldVisibility = Visibility.Collapsed;
+    private string _locateTip = "";
+    private string _killTip = "";
+    private string _confirmKillText = "";
+    private string _protectedTip = "";
     private bool _isArmed;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -72,6 +77,10 @@ public sealed class ProcessRowVm : INotifyPropertyChanged
     public Visibility LocateVisibility { get => _locateVisibility; private set => SetField(ref _locateVisibility, value); }
     public Visibility KillIconVisibility { get => _killIconVisibility; private set => SetField(ref _killIconVisibility, value); }
     public Visibility ShieldVisibility { get => _shieldVisibility; private set => SetField(ref _shieldVisibility, value); }
+    public string LocateTip { get => _locateTip; private set => SetField(ref _locateTip, value); }
+    public string KillTip { get => _killTip; private set => SetField(ref _killTip, value); }
+    public string ConfirmKillText { get => _confirmKillText; private set => SetField(ref _confirmKillText, value); }
+    public string ProtectedTip { get => _protectedTip; private set => SetField(ref _protectedTip, value); }
 
     public bool IsArmed
     {
@@ -88,7 +97,9 @@ public sealed class ProcessRowVm : INotifyPropertyChanged
         HasIcon = item.HasIcon;
         Monogram = string.IsNullOrWhiteSpace(item.Monogram) ? "•" : item.Monogram;
         AvatarBrush = GetFrozenAvatarBrush(item.AvatarBgHex);
-        DisplayName = !string.IsNullOrWhiteSpace(item.DisplayName) ? item.DisplayName : (item.Name ?? "未知进程");
+        DisplayName = !string.IsNullOrWhiteSpace(item.DisplayName)
+            ? item.DisplayName
+            : (!string.IsNullOrWhiteSpace(item.Name) ? item.Name : L.Get("Net.Unknown"));
         CountBadgeText = item.InstanceCount > 1 ? $"×{item.InstanceCount}" : "";
         CountBadgeVisibility = item.InstanceCount > 1 ? Visibility.Visible : Visibility.Collapsed;
         BarRatio = double.IsFinite(item.MemoryRatio) ? Math.Clamp(item.MemoryRatio, 0.0, 1.0) : 0.0;
@@ -97,7 +108,15 @@ public sealed class ProcessRowVm : INotifyPropertyChanged
         LocateVisibility = item.HasFilePath ? Visibility.Visible : Visibility.Collapsed;
         KillIconVisibility = item.CanKill ? Visibility.Visible : Visibility.Collapsed;
         ShieldVisibility = item.CanKill ? Visibility.Collapsed : Visibility.Visible;
+        LocateTip = L.Get("Proc.LocateTip");
+        KillTip = L.Get("Proc.KillTip");
+        ConfirmKillText = L.Get("Proc.ConfirmKill");
+        ProtectedTip = L.Get("Proc.ProtectedTip");
         IsArmed = item.CanKill && isArmed;
+
+        string connText = item.ConnectionCount > 0
+            ? L.Format("Proc.ConnCount", item.ConnectionCount)
+            : L.Get("Proc.Local");
 
         if (isNetTab)
         {
@@ -108,11 +127,11 @@ public sealed class ProcessRowVm : INotifyPropertyChanged
                 SecondaryMetricVisibility = Visibility.Visible;
                 IsPrimaryActive = item.DownBytesPerSec >= 1.0;
                 IsSecondaryActive = item.UpBytesPerSec >= 1.0;
-                SubLineText = $"{item.ConnText}  ·  {item.MemoryText}";
+                SubLineText = $"{connText}  ·  {item.MemoryText}";
             }
             else
             {
-                PrimaryMetric = item.ConnText;
+                PrimaryMetric = connText;
                 SecondaryMetric = "";
                 SecondaryMetricVisibility = Visibility.Collapsed;
                 IsPrimaryActive = item.ConnectionCount > 0;
@@ -129,7 +148,7 @@ public sealed class ProcessRowVm : INotifyPropertyChanged
             IsSecondaryActive = false;
             SubLineText = item.HasLiveNetSpeed && item.TotalNetBytesPerSec >= 1024
                 ? $"CPU {item.CpuText}  ·  ↓{SystemMonitorService.FormatSpeedCompact(item.DownBytesPerSec)} ↑{SystemMonitorService.FormatSpeedCompact(item.UpBytesPerSec)}"
-                : $"CPU {item.CpuText}  ·  {item.ConnText}";
+                : $"CPU {item.CpuText}  ·  {connText}";
         }
     }
 
@@ -201,6 +220,7 @@ public partial class DetailPopupWindow : Window
     private int _hideVersion;
     private DateTime _lastAutoHideUtc = DateTime.MinValue;
     private int _lastMemPct;
+    private SystemSnapshot? _lastSnapshot;
 
     public bool IsPinned { get; private set; }
 
@@ -253,6 +273,7 @@ public partial class DetailPopupWindow : Window
 
         try { OnThemeApplied(_settings.ThemeName); } catch { }
         try { ApplyCachedListsIfAvailable(); } catch { }
+        try { ApplyLocalization(); } catch { }
     }
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
@@ -277,14 +298,88 @@ public partial class DetailPopupWindow : Window
 
         ThemeManager.ThemeChanged -= HandleGlobalThemeChanged;
         ThemeManager.ThemeChanged += HandleGlobalThemeChanged;
+        L.LanguageChanged -= HandleLanguageChanged;
+        L.LanguageChanged += HandleLanguageChanged;
+        try { ApplyLocalization(); } catch { }
     }
 
     private void DetailPopupWindow_Closed(object? sender, EventArgs e)
     {
         _isClosed = true;
         ThemeManager.ThemeChanged -= HandleGlobalThemeChanged;
+        L.LanguageChanged -= HandleLanguageChanged;
         _procTimer.Stop();
         _armedResetTimer.Stop();
+    }
+
+    private void HandleLanguageChanged()
+    {
+        if (_isClosed) return;
+        try
+        {
+            if (Dispatcher.CheckAccess())
+            {
+                if (!_isClosed)
+                    ApplyLocalization();
+            }
+            else
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (!_isClosed)
+                        ApplyLocalization();
+                });
+            }
+        }
+        catch { }
+    }
+
+    public void ApplyLocalization()
+    {
+        if (_isClosed) return;
+        try
+        {
+            Title = L.Get("Menu.Details");
+
+            BtnThemeObsidian.ToolTip = L.Get("Popup.ThemeTip.Obsidian");
+            BtnThemeFrost.ToolTip = L.Get("Popup.ThemeTip.Frost");
+            BtnThemeHud.ToolTip = L.Get("Popup.ThemeTip.Hud");
+            BtnThemeAurora.ToolTip = L.Get("Popup.ThemeTip.Aurora");
+            UpdatePinVisual();
+            if (BtnBoostNow.IsEnabled)
+                TxtBoostBtnLabel.Text = L.Get("Popup.BoostBtn");
+
+            TxtLabelDown.Text = L.Get("Popup.Download");
+            TxtLabelUp.Text = L.Get("Popup.Upload");
+
+            TabMemText.Text = L.Get("Tab.Memory");
+            TabNetText.Text = L.Get("Tab.Network");
+
+            TxtBannerNeedAdmin.Text = L.Get("Banner.NeedAdmin");
+            BtnElevateForNet.Content = L.Get("Banner.Enable");
+
+            TxtSkeletonLoading.Text = L.Get("Proc.Loading");
+            TxtEmptyHint.Text = _showNetTab ? L.Get("Proc.EmptyNet") : L.Get("Proc.EmptyMem");
+
+            if (BtnCleanJunk.IsEnabled)
+                TxtCleanJunkLabel.Text = L.Get("Footer.ClearCache");
+            TxtTaskMgr.Text = L.Get("Footer.TaskMgr");
+            BtnRefresh.ToolTip = L.Get("Footer.RefreshTip");
+
+            if (_lastSnapshot != null)
+            {
+                UpdateHeader(_lastSnapshot);
+            }
+            else
+            {
+                TxtMemPct.Text = L.Format("Popup.MemoryTitle", _lastMemPct);
+                TxtSubStats.Text = L.Format("Popup.SubStats", "0.0", "0.0", "0.0");
+                TxtProcCount.Text = L.Format("Popup.ProcCount", 0);
+            }
+
+            BindCurrentList();
+        }
+        catch { }
     }
 
     private void HandleGlobalThemeChanged(ThemeDescriptor desc)
@@ -609,19 +704,24 @@ public partial class DetailPopupWindow : Window
         if (_isClosed || snap == null) return;
         try
         {
+            _lastSnapshot = snap;
             _lastMemPct = Math.Clamp(snap.MemoryPercent, 0, 100);
             double usedGb = snap.UsedMemBytes / (1024.0 * 1024 * 1024);
             double totalGb = snap.TotalMemBytes / (1024.0 * 1024 * 1024);
             double cpuPct = double.IsFinite(snap.CpuPercent) ? Math.Clamp(snap.CpuPercent, 0.0, 100.0) : 0.0;
 
-            TxtMemPct.Text = $"内存 {_lastMemPct}%";
-            TxtSubStats.Text = $"{usedGb:F1} / {totalGb:F1} GB · CPU {cpuPct:F1}%";
+            TxtMemPct.Text = L.Format("Popup.MemoryTitle", _lastMemPct);
+            TxtSubStats.Text = L.Format(
+                "Popup.SubStats",
+                usedGb.ToString("F1", CultureInfo.InvariantCulture),
+                totalGb.ToString("F1", CultureInfo.InvariantCulture),
+                cpuPct.ToString("F1", CultureInfo.InvariantCulture));
             UpdateMemStatusDot(_lastMemPct);
 
             TxtPanelDown.Text = SystemMonitorService.FormatSpeed(snap.DownBytesPerSec);
             TxtPanelUp.Text = SystemMonitorService.FormatSpeed(snap.UpBytesPerSec);
-            TxtAdapter.Text = string.IsNullOrWhiteSpace(snap.ActiveAdapterName) ? "网络" : snap.ActiveAdapterName;
-            TxtProcCount.Text = $"{Math.Max(0, snap.ProcessCount)} 进程";
+            TxtAdapter.Text = string.IsNullOrWhiteSpace(snap.ActiveAdapterName) ? L.Get("Tab.Network") : snap.ActiveAdapterName;
+            TxtProcCount.Text = L.Format("Popup.ProcCount", Math.Max(0, snap.ProcessCount));
             NetSparkline.UpdateData(
                 snap.DownHistory ?? Array.Empty<double>(),
                 snap.UpHistory ?? Array.Empty<double>());
@@ -713,7 +813,7 @@ public partial class DetailPopupWindow : Window
             {
                 _rows.Clear();
                 EmptyStateOverlay.Visibility = _hasLoadedOnce ? Visibility.Visible : Visibility.Collapsed;
-                TxtEmptyHint.Text = _showNetTab ? "暂无活跃联网进程" : "暂无可显示的进程";
+                TxtEmptyHint.Text = _showNetTab ? L.Get("Proc.EmptyNet") : L.Get("Proc.EmptyMem");
                 return;
             }
 
@@ -869,15 +969,14 @@ public partial class DetailPopupWindow : Window
         {
             BtnPin.SetResourceReference(WpfButton.BackgroundProperty, "BrandAccentSoft");
             PinIcon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "BrandAccent");
-            BtnPin.ToolTip = "已固定（点击取消）";
         }
         else
         {
             BtnPin.ClearValue(WpfButton.BackgroundProperty);
             BtnPin.Background = WpfBrushes.Transparent;
             PinIcon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextSecondary");
-            BtnPin.ToolTip = "固定面板";
         }
+        BtnPin.ToolTip = L.Get("Popup.PinTooltip");
     }
 
     private void DisarmKill()
@@ -933,7 +1032,7 @@ public partial class DetailPopupWindow : Window
     {
         if (_isClosed || !BtnBoostNow.IsEnabled) return;
         BtnBoostNow.IsEnabled = false;
-        TxtBoostBtnLabel.Text = "释放中…";
+        TxtBoostBtnLabel.Text = L.Get("Popup.BoostingBtn");
 
         BoostResult? result = null;
         try
@@ -948,8 +1047,8 @@ public partial class DetailPopupWindow : Window
             BoostBtnIcon.Visibility = Visibility.Collapsed;
             BtnBoostNow.Background = BoostDoneBrush;
             TxtBoostBtnLabel.Text = result != null && result.FreedBytes >= 10 * 1024 * 1024
-                ? $"✓ -{FormatFreedCompact(result.FreedBytes)}"
-                : "✓ 已优化";
+                ? L.Format("Popup.BoostDoneFreed", FormatFreedCompact(result.FreedBytes))
+                : L.Get("Popup.BoostDoneOpt");
 
             var pulse = new DoubleAnimation(0.72, 1.0, TimeSpan.FromMilliseconds(220))
             {
@@ -970,7 +1069,7 @@ public partial class DetailPopupWindow : Window
                     BtnBoostNow.Opacity = 1;
                     BtnBoostNow.SetResourceReference(WpfButton.BackgroundProperty, "BoostBtnBg");
                     BoostBtnIcon.Visibility = Visibility.Visible;
-                    TxtBoostBtnLabel.Text = "释放";
+                    TxtBoostBtnLabel.Text = L.Get("Popup.BoostBtn");
                     BtnBoostNow.IsEnabled = true;
                 }
                 catch { }
@@ -980,23 +1079,24 @@ public partial class DetailPopupWindow : Window
 
     private static string FormatFreedCompact(long bytes)
     {
-        if (bytes >= 1024L * 1024 * 1024) return $"{bytes / (1024.0 * 1024 * 1024):F1} GB";
-        return $"{bytes / (1024.0 * 1024):F0} MB";
+        if (bytes >= 1024L * 1024 * 1024)
+            return $"{(bytes / (1024.0 * 1024 * 1024)).ToString("F1", CultureInfo.InvariantCulture)} GB";
+        return $"{(bytes / (1024.0 * 1024)).ToString("F0", CultureInfo.InvariantCulture)} MB";
     }
 
     private async void BtnCleanJunk_Click(object sender, RoutedEventArgs e)
     {
         if (_isClosed || !BtnCleanJunk.IsEnabled) return;
         BtnCleanJunk.IsEnabled = false;
-        TxtCleanJunkLabel.Text = "清理中…";
+        TxtCleanJunkLabel.Text = L.Get("Toast.CleaningCache");
         try
         {
             var res = await _onCleanJunk();
             if (_isClosed) return;
 
             TxtCleanJunkLabel.Text = res != null && res.FreedBytes >= 1024 * 1024
-                ? $"✓ -{FormatFreedCompact(res.FreedBytes)}"
-                : "✓ 已清理";
+                ? L.Format("Popup.BoostDoneFreed", FormatFreedCompact(res.FreedBytes))
+                : L.Get("Popup.BoostDoneOpt");
             await Task.Delay(1200);
         }
         catch { }
@@ -1006,7 +1106,7 @@ public partial class DetailPopupWindow : Window
             {
                 try
                 {
-                    TxtCleanJunkLabel.Text = "清缓存";
+                    TxtCleanJunkLabel.Text = L.Get("Footer.ClearCache");
                     BtnCleanJunk.IsEnabled = true;
                 }
                 catch { }

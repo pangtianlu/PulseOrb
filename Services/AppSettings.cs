@@ -17,6 +17,7 @@ public sealed class AppSettings
     public double BallTop { get; set; } = -1;
     public BallDisplayMode DisplayMode { get; set; } = BallDisplayMode.Capsule;
     public string ThemeName { get; set; } = "Obsidian"; // Obsidian | Frost | Hud | Aurora
+    public string Language { get; set; } = "auto";      // auto | en | zh-CN
     public bool AlwaysOnTop { get; set; } = true;
     public bool AutoEdgeDock { get; set; } = true;      // 拖到屏幕边缘自动吸附半隐藏，鼠标靠近滑出
     public bool LockPosition { get; set; } = false;

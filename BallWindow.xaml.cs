@@ -123,8 +123,10 @@ public partial class BallWindow : Window
         ApplyThemeVisuals(ThemeManager.Current);
         SyncMenuChecks();
         ApplyDisplayMode();
+        ApplyLocalization();
 
         ThemeManager.ThemeChanged += OnGlobalThemeChanged;
+        L.LanguageChanged += OnLanguageChanged;
         Loaded += BallWindow_Loaded;
     }
 
@@ -253,8 +255,70 @@ public partial class BallWindow : Window
         MenuThemeHud.IsChecked = string.Equals(activeTheme, "Hud", StringComparison.OrdinalIgnoreCase);
         MenuThemeAurora.IsChecked = string.Equals(activeTheme, "Aurora", StringComparison.OrdinalIgnoreCase);
 
+        string activeLang = L.ConfiguredLanguage;
+        MenuLangAuto.IsChecked = string.Equals(activeLang, L.LangAuto, StringComparison.OrdinalIgnoreCase);
+        MenuLangEn.IsChecked = string.Equals(activeLang, L.LangEn, StringComparison.OrdinalIgnoreCase);
+        MenuLangZh.IsChecked = string.Equals(activeLang, L.LangZh, StringComparison.OrdinalIgnoreCase);
+
         bool isAdmin = IsProcessElevated();
         MenuRestartAdmin.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_isClosing) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.InvokeAsync(OnLanguageChanged);
+            return;
+        }
+        ApplyLocalization();
+    }
+
+    public void SwitchLanguage(string langCode)
+    {
+        _settings.Language = L.Normalize(langCode);
+        _settings.Save();
+        L.SetLanguage(_settings.Language);
+        SyncMenuChecks();
+    }
+
+    public void ApplyLocalization()
+    {
+        Title = L.Get("App.Title");
+        RootCapsule.ToolTip = L.Get("Ball.Tooltip");
+
+        MenuBoost.Header = L.Get("Menu.Boost");
+        MenuDetails.Header = L.Get("Menu.Details");
+        MenuCleanCache.Header = L.Get("Menu.CleanCache");
+
+        MenuModeRoot.Header = L.Get("Menu.Mode");
+        MenuModeCapsule.Header = L.Get("Menu.Mode.Capsule");
+        MenuModeOrb.Header = L.Get("Menu.Mode.Orb");
+        MenuModePill.Header = L.Get("Menu.Mode.Pill");
+
+        MenuThemeRoot.Header = L.Get("Menu.Theme");
+        MenuThemeObsidian.Header = L.Get("Menu.Theme.Obsidian");
+        MenuThemeFrost.Header = L.Get("Menu.Theme.Frost");
+        MenuThemeHud.Header = L.Get("Menu.Theme.Hud");
+        MenuThemeAurora.Header = L.Get("Menu.Theme.Aurora");
+
+        MenuLangRoot.Header = L.Get("Menu.Language");
+        MenuLangAuto.Header = L.Get("Menu.Lang.Auto");
+        MenuLangEn.Header = L.Get("Menu.Lang.En");
+        MenuLangZh.Header = L.Get("Menu.Lang.Zh");
+
+        MenuTopMost.Header = L.Get("Menu.TopMost");
+        MenuEdgeDock.Header = L.Get("Menu.EdgeDock");
+        MenuLockPos.Header = L.Get("Menu.LockPos");
+        MenuAutoBoost.Header = L.Format("Menu.AutoBoost", _settings.AutoBoostThreshold);
+        MenuAutoStart.Header = L.Get("Menu.AutoStart");
+        MenuRestartAdmin.Header = L.Get("Menu.RunAsAdmin");
+
+        MenuHide.Header = L.Get("Menu.HideToTray");
+        MenuExit.Header = L.Get("Menu.Exit");
+
+        SyncMenuChecks();
     }
 
     public static bool IsProcessElevated()
@@ -411,7 +475,7 @@ public partial class BallWindow : Window
                 break;
         }
 
-        RootCapsule.ToolTip = "单击查看详情 · 双击释放内存";
+        RootCapsule.ToolTip = L.Get("Ball.Tooltip");
 
         SyncMenuChecks();
         if (IsLoaded)
@@ -875,10 +939,10 @@ public partial class BallWindow : Window
 
             int afterPct = Math.Clamp(_lastSnapshot?.MemoryPercent ?? result.AfterPercent, 0, 100);
             string msg = result.FreedBytes >= 10 * 1024 * 1024
-                ? $"已释放 {FormatBytesClean(result.FreedBytes)}"
+                ? L.Format("Toast.Freed", FormatBytesClean(result.FreedBytes))
                 : (result.BeforePercent > afterPct
-                    ? $"{result.BeforePercent}% → {afterPct}%"
-                    : $"内存已优化 · {afterPct}%");
+                    ? L.Format("Toast.PercentDrop", result.BeforePercent, afterPct)
+                    : L.Format("Toast.Optimized", afterPct));
 
             ShowToast(msg, showCheck: true);
             if (_popup != null && _popup.IsVisible)
@@ -901,11 +965,13 @@ public partial class BallWindow : Window
 
     public async Task<JunkCleanResult> TriggerJunkCleanAsync()
     {
-        ShowToast("正在清理缓存...", showCheck: false);
+        ShowToast(L.Get("Toast.CleaningCache"), showCheck: false);
         var res = await MemoryCleanerService.CleanTempJunkAsync();
         string msg = res.DeletedFiles > 0 && res.FreedBytes > 0
-            ? $"已清理 {FormatBytesClean(res.FreedBytes)} 缓存"
-            : (res.DeletedFiles > 0 ? $"已清理 {res.DeletedFiles} 项缓存" : "缓存已清空");
+            ? L.Format("Toast.CacheFreed", FormatBytesClean(res.FreedBytes))
+            : (res.DeletedFiles > 0
+                ? L.Format("Toast.CacheDeletedFiles", res.DeletedFiles)
+                : L.Get("Toast.CacheAlreadyClean"));
         ShowToast(msg, showCheck: true);
         return res;
     }
@@ -1151,6 +1217,7 @@ public partial class BallWindow : Window
         _clickTimer.Stop();
         _memRollTimer.Stop();
         ThemeManager.ThemeChanged -= OnGlobalThemeChanged;
+        L.LanguageChanged -= OnLanguageChanged;
 
         if (_popup != null)
         {
@@ -1176,6 +1243,10 @@ public partial class BallWindow : Window
     private void MenuThemeFrost_Click(object sender, RoutedEventArgs e) => SwitchTheme("Frost");
     private void MenuThemeHud_Click(object sender, RoutedEventArgs e) => SwitchTheme("Hud");
     private void MenuThemeAurora_Click(object sender, RoutedEventArgs e) => SwitchTheme("Aurora");
+
+    private void MenuLangAuto_Click(object sender, RoutedEventArgs e) => SwitchLanguage(L.LangAuto);
+    private void MenuLangEn_Click(object sender, RoutedEventArgs e) => SwitchLanguage(L.LangEn);
+    private void MenuLangZh_Click(object sender, RoutedEventArgs e) => SwitchLanguage(L.LangZh);
 
     private void MenuTopMost_Click(object sender, RoutedEventArgs e)
     {
@@ -1203,7 +1274,9 @@ public partial class BallWindow : Window
         _settings.AutoBoostEnabled = MenuAutoBoost.IsChecked;
         _autoBoost.Enabled = _settings.AutoBoostEnabled;
         _autoBoost.ThresholdPercent = _settings.AutoBoostThreshold;
-        ShowToast(_settings.AutoBoostEnabled ? $"≥{_settings.AutoBoostThreshold}% 自动释放已启用" : "自动释放已关闭", showCheck: true);
+        ShowToast(_settings.AutoBoostEnabled
+            ? L.Format("Toast.AutoBoostOn", _settings.AutoBoostThreshold)
+            : L.Get("Toast.AutoBoostOff"), showCheck: true);
         _settings.Save();
     }
 

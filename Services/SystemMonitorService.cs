@@ -27,12 +27,12 @@ public sealed class ProcessItemModel
     public bool HasLiveNetSpeed { get; init; }
     public string MemoryText => FormatBytes(WorkingSetBytes);
     public string CpuText => $"{CpuPercent:F1}%";
-    public string ConnText => ConnectionCount > 0 ? $"{ConnectionCount} 连接" : "本地";
+    public string ConnText => ConnectionCount > 0 ? L.Format("Proc.ConnCount", ConnectionCount) : L.Get("Proc.Local");
     public string NetDownText => $"↓ {SystemMonitorService.FormatSpeedCompact(DownBytesPerSec)}";
     public string NetUpText => $"↑ {SystemMonitorService.FormatSpeedCompact(UpBytesPerSec)}";
     public string NetSummaryText => HasLiveNetSpeed
         ? $"↓ {SystemMonitorService.FormatSpeedCompact(DownBytesPerSec)}  ↑ {SystemMonitorService.FormatSpeedCompact(UpBytesPerSec)}"
-        : (ConnectionCount > 0 ? $"{ConnectionCount} 个活跃连接" : "无活跃连接");
+        : (ConnectionCount > 0 ? L.Format("Proc.ActiveConns", ConnectionCount) : L.Get("Proc.NoActiveConns"));
     public ImageSource? Icon { get; init; }
     public bool HasIcon => Icon != null;
     public string Monogram { get; init; } = "?";
@@ -339,11 +339,11 @@ public sealed class SystemMonitorService : IDisposable
             _lastTx = tx;
             _lastNetTime = now;
             _lastAdapterGroup = groupKey;
-            return (down, up, names.Count > 0 ? string.Join(" / ", names) : "未连接");
+            return (down, up, names.Count > 0 ? string.Join(" / ", names) : L.Get("Net.Disconnected"));
         }
         catch
         {
-            return (0, 0, "未知");
+            return (0, 0, L.Get("Net.Unknown"));
         }
     }
 

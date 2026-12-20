@@ -10,8 +10,8 @@
     <RootNamespace>SpeedBall</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
-    <Product>极速加速球</Product>
-    <Description>纯净零广告桌面加速球：一键清理内存、实时网速、进程占用与临时垃圾清理</Description>
+    <Version>1.1.0</Version>
+    <Product>PulseOrb</Product>
+    <Description>Lightweight, zero-driver, Fluent-style Windows desktop memory cleaner &amp; per-process network speed orb (EN / 简体中文)</Description>
   </PropertyGroup>
 </Project>
