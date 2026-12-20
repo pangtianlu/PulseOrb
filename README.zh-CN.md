@@ -13,7 +13,7 @@
 [![Bilingual](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-6366F1?style=flat-square)](#features)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](./LICENSE)
 
-[核心特性](#features) · [主题矩阵](#themes) · [技术原理与安全](#security) · [快速开始](#quickstart) · [参与贡献](./CONTRIBUTING.zh-CN.md)
+[核心特性](#features) · [技术原理与安全](#security) · [快速开始](#quickstart) · [参与贡献](./CONTRIBUTING.zh-CN.md)
 
 </div>
 
@@ -34,9 +34,9 @@
 
 > 将实机截图放入 `docs/screenshots/` 目录后，即可在 GitHub 仓库主页直接展示。
 
-| 四套全融合主题（双联胶囊 · 独立圆球 · 极简条） | 实时监控控制台（36 秒网速曲线 & 单进程榜） |
+| 桌面悬浮形态（双联胶囊 · 独立圆球 · 极简条） | 实时监控控制台（36 秒网速曲线 & 单进程榜） |
 | :---: | :---: |
-| *`docs/screenshots/themes-showcase.png`*<br><sub>Obsidian · Frost · Hud · Aurora 四形态全览</sub> | *`docs/screenshots/detail-panel.png`*<br><sub>双通道实时曲线 + 防误触进程管理列表</sub> |
+| *`docs/screenshots/desktop-modes.png`*<br><sub>双联胶囊、独立圆球与极简条三种形态及深浅外观预览</sub> | *`docs/screenshots/detail-panel.png`*<br><sub>双通道实时曲线 + 防误触进程管理列表</sub> |
 
 ---
 
@@ -46,13 +46,13 @@
 - **内置中英双语界面（English / 简体中文）**  
   启动时自动跟随 Windows 系统显示语言，并支持在悬浮球右键菜单或系统托盘菜单中于 **跟随系统 / English / 简体中文** 之间**零重启热切换**。
 
-- **四套全融合主题（`Obsidian` · `Frost` · `Hud` · `Aurora`）**  
-  绝非简单换色。切换主题将联动整套视觉语言：**核心球绘制结构**（双层正弦液态玻璃 / 极简细圆环 / 24 段 HUD 雷达 / 深空双弧极光）、**字体体系**、**边框线宽与圆角曲率**，以及 **36 秒网速曲线画法**。
+- **可定制外观**  
+  内置多套深浅主题与对应加速动效，右键或控制台内一键切换。
 
 - **统一顺手的交互与物理级动效**  
   提供 **双联胶囊 / 独立圆球 / 极简条** 三种桌面形态，全模式操作完全一致：
   - **单击** 展开 / 收起 **四向自适应控制台**——完整支持多屏与 125%–200% 高 DPI，按所在象限自动向上/下、左/右弹出，绝不遮挡任务栏。
-  - **双击** 立即释放内存——伴随 **两阶段高速流光扫弧**、**14 颗微光粒子迸发**、**阻尼弹簧水位回落**、**百分比数字滚动** 与 **方向自适应 Toast** 实时反馈释放量。
+  - **双击** 立即释放内存——伴随 **两阶段高速流光扫弧**、**14 颗微光粒子迸发**、**阻尼弹簧水位回落**、**百分比数字滚动** 与 **方向自适应 Toast** 实时反馈释放量（核心球采用 **30–42fps** 动态节流硬件渲染，静止期可降至 **0% CPU**，内存占用达 **62%** / **80%** 时平滑切换琥珀 / 绯红警示色）。
 
 - **免驱动 ETW 单进程实时网速**  
   直连 Windows 原生 `Microsoft-Windows-Kernel-Network` ETW 实时会话，精准统计各 PID 的 TCPv4/TCPv6/UDPv4/UDPv6 上传与下载字节率。自动过滤 `Clash`、`Mihomo`、`Wintun`、`Tailscale`、`WireGuard`、`Hyper-V`、`VMware`、`VirtualBox` 等虚拟/隧道网卡，杜绝代理环境下网速双计。非管理员模式下优雅降级为活跃连接数榜单，并在面板内提供一键提权入口。
@@ -65,20 +65,6 @@
   - **贴边自动半隐藏**：拖至屏幕左、右或上边缘自动吸附，鼠标移开 650ms 后平滑缩入边沿，靠近瞬间滑出。
   - **开机免 UAC 管理员自启**：在管理员模式下勾选「开机自动启动」时，自动注册原生 Windows 登录计划任务（`ONLOGON` + `/RL HIGHEST`），开机静默享有完整 ETW 测速与深度内存释放能力，不再反复弹出 UAC；普通模式下自动使用 `HKCU\...\Run`。
   - **临时垃圾清理 & 动态托盘图标**：安全清理 `%TEMP%` 与 `%WINDIR%\Temp` 中超过 10 分钟未被锁定的临时文件；托盘图标实时以绿 / 琥珀 / 绯红三色动态绘制当前内存占用率，双击即可加速。
-
----
-
-<a id="themes"></a>
-## 四套全融合主题矩阵
-
-| 主题 ID | 调性 | 球体绘制 (`OrbVisualStyle`) | 字体体系 (`UiFont` / `DisplayFont` / `MonoFont`) | 边框与圆角语言 | 36 秒网速曲线 (`SparklineStyle`) |
-| :--- | :---: | :--- | :--- | :--- | :--- |
-| **`Obsidian`** | 深色 | `LiquidGlass`：双层正弦液态水波 + 月牙镜面高光 + 外环进度弧 | `Segoe UI Variable Text` / `Display` / `Cascadia Mono` | `1.0px` 通透微光描边<br>胶囊 `26` · 面板 `16` · 卡片 `11` | `SmoothArea`：平滑渐变面积曲线 |
-| **`Frost`** | 浅色 | `MinimalRing`：瓷白玻璃盘 + 超细刻度轨与渐变圆弧（静息近零重绘） | `Segoe UI Variable Text` / `Display` / `Segoe UI Variable Display` | `1.0px` 极细冷灰边 + 瓷白内高光<br>胶囊 `26` · 面板 `18` · 卡片 `12` | `CrispLine`：极简清爽双细线（下载微透填充） |
-| **`Hud`** | 深色 | `HudRadar`：24 段高精刻度 + 实时旋转扇形微光雷达 | `Bahnschrift` / `Cascadia Mono` / `Cascadia Mono` | `1.1px` 锐利电光青边 + 机械小倒角<br>胶囊 `12` · 面板 `10` · 卡片 `7` | `SteppedBar`：等宽圆角柱状脉冲频谱 |
-| **`Aurora`** | 深色 | `AuroraGlow`：深空曜紫内腔 + 旋转紫粉双流光极光弧 | `Segoe UI Variable Text` / `Display` / `Cascadia Mono` | `1.1px` 薰衣草紫微光边 + 大圆角<br>胶囊 `30` · 面板 `20` · 卡片 `14` | `SmoothArea`：平滑极光渐变面积曲线 |
-
-> 核心球采用 **30–42fps** 动态节流硬件渲染（静止期可降至 **0% CPU**），内存占用超过 **62%**（琥珀黄）与 **80%**（绯红）时平滑过渡警示色。
 
 ---
 
@@ -150,7 +136,7 @@ dotnet publish SpeedBall.csproj -c Release -r win-x64 --self-contained false `
 
 | 功能模块 | 普通用户模式（默认） | 管理员模式（按需开启） |
 | :--- | :---: | :---: |
-| 悬浮球监控、36 秒全局网速曲线、4 套主题、中英双语切换 | ✅ 完整支持 | ✅ 完整支持 |
+| 悬浮球监控、36 秒全局网速曲线、主题外观与中英双语切换 | ✅ 完整支持 | ✅ 完整支持 |
 | 用户态工作集释放（`EmptyWorkingSet`）与临时文件清理 | ✅ 完整支持 | ✅ 完整支持 |
 | 系统 Standby List / File Cache 深度释放（`NtSetSystemInformation`） | — | ✅ 解锁（需 `SeProfileSingleProcessPrivilege`） |
 | 免驱动 ETW 单进程实时上传 / 下载网速 | 降级为活跃连接数 | ✅ 解锁（Windows 要求内核网络 ETW 具备管理员权限） |
@@ -173,6 +159,6 @@ dotnet publish SpeedBall.csproj -c Release -r win-x64 --self-contained false `
 
 ## 参与贡献与开源协议
 
-欢迎提交 Issue 反馈问题、提出新主题灵感、完善翻译或直接发起 Pull Request！开始前请先阅读 [CONTRIBUTING.zh-CN.md](./CONTRIBUTING.zh-CN.md)（[English](./CONTRIBUTING.md)）。
+欢迎提交 Issue 反馈问题、提出功能建议、完善翻译或直接发起 Pull Request！开始前请先阅读 [CONTRIBUTING.zh-CN.md](./CONTRIBUTING.zh-CN.md)（[English](./CONTRIBUTING.md)）。
 
 本项目基于 [MIT License](./LICENSE) 开源。

@@ -12,11 +12,23 @@ using SpeedBall.Themes;
 using DrawingPoint = System.Drawing.Point;
 using Forms = System.Windows.Forms;
 using WpfApplication = System.Windows.Application;
+using WpfBrush = System.Windows.Media.Brush;
+using WpfBrushes = System.Windows.Media.Brushes;
 using WpfColor = System.Windows.Media.Color;
+using WpfColorConverter = System.Windows.Media.ColorConverter;
 using WpfColors = System.Windows.Media.Colors;
+using WpfEllipse = System.Windows.Shapes.Ellipse;
 using WpfGrid = System.Windows.Controls.Grid;
+using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
+using WpfMenuItem = System.Windows.Controls.MenuItem;
 using WpfMouseEventArgs = System.Windows.Input.MouseEventArgs;
+using WpfOrientation = System.Windows.Controls.Orientation;
 using WpfPoint = System.Windows.Point;
+using WpfShape = System.Windows.Shapes.Shape;
+using WpfStackPanel = System.Windows.Controls.StackPanel;
+using WpfStyle = System.Windows.Style;
+using WpfTextBlock = System.Windows.Controls.TextBlock;
+using WpfVerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace SpeedBall;
 
@@ -70,6 +82,15 @@ public partial class BallWindow : Window
     private bool _isEdgeAnimating;
     private double _unhiddenPos;
     private int _edgeAnimGen;
+    private int _edgeVisualGen;
+
+    // 主题贴边迷你徽记静态冻结矢量路径（零重复解析）
+    private static readonly Geometry HexRuneDiamondGeometry = Geometry.Parse("F0 M12,1.5 L20,12 L12,22.5 L4,12 Z M12,6.2 L16.2,12 L12,17.8 L7.8,12 Z M12,9.3 L14,12 L12,14.7 L10,12 Z");
+    private static readonly Geometry HogwartsStarGeometry = Geometry.Parse("M12,1.5 L14.4,9.6 L22.5,12 L14.4,14.4 L12,22.5 L9.6,14.4 L1.5,12 L9.6,9.6 Z");
+    private static readonly Geometry FallbackMjolnirGeometry = Geometry.Parse("M5,4 H19 V11 H13.5 V21 H10.5 V11 H5 Z");
+    private static readonly Geometry FallbackLeafGeometry = Geometry.Parse("M17,3 C10,3 5,8 5,15 C5,17.5 6,19.5 7.5,20.5 C9,16.5 12,13.5 16,11 C13,14.5 10.5,17.5 9.5,21 C11,21.5 12.8,21.5 14.5,20.5 C19,18 21,12 20,4.5 C19.8,3.6 18.5,3 17,3 Z");
+    private static readonly Geometry FallbackTriforceGeometry = Geometry.Parse("M12,3 L16.5,11 H7.5 Z M7.5,11 L12,19 H3 Z M16.5,11 L21,19 H12 Z");
+    private static readonly Geometry FallbackSakuraGeometry = Geometry.Parse("M12,2 C14,5 15,8 12,11 C9,8 10,5 12,2 Z M21,9 C18,11 15,12 12,11 C14,8 18,7 21,9 Z M18,20 C15,18 13,15 12,11 C15,13 18,16 18,20 Z M6,20 C6,16 9,13 12,11 C11,15 9,18 6,20 Z M3,9 C6,7 10,8 12,11 C9,12 6,11 3,9 Z");
 
     public BallDisplayMode CurrentDisplayMode => _settings.DisplayMode;
 
@@ -121,6 +142,7 @@ public partial class BallWindow : Window
         _autoBoost.Enabled = _settings.AutoBoostEnabled;
         _autoBoost.ThresholdPercent = _settings.AutoBoostThreshold;
         ApplyThemeVisuals(ThemeManager.Current);
+        RebuildThemeMenuItems();
         SyncMenuChecks();
         ApplyDisplayMode();
         ApplyLocalization();
@@ -199,42 +221,161 @@ public partial class BallWindow : Window
         SyncMenuChecks();
     }
 
+    private static WpfColor ParseHexColor(string? hex, WpfColor fallback)
+    {
+        if (string.IsNullOrWhiteSpace(hex)) return fallback;
+        try
+        {
+            if (WpfColorConverter.ConvertFromString(hex) is WpfColor parsed)
+            {
+                return parsed;
+            }
+        }
+        catch
+        {
+            // 非法色值回退默认色
+        }
+        return fallback;
+    }
+
+    private WpfColor ResolveBoostGlowColor(ThemeDescriptor theme)
+    {
+        object? glowRes = TryFindResource("BoostGlowColor");
+        if (glowRes is WpfColor color) return color;
+        if (glowRes is SolidColorBrush brush) return brush.Color;
+        return ParseHexColor(theme.SwatchHex, WpfColor.FromRgb(52, 211, 153));
+    }
+
     private void ApplyThemeVisuals(ThemeDescriptor theme)
     {
-        // 冰川白浅色主题移除球内文字黑影，深色主题保留克制柔和阴影
+        WpfColor glowColor = ResolveBoostGlowColor(theme);
+
+        // 浅色主题（Frost / Sakura）移除球内文字黑影，保持柔和通透浅影，加速道具改为主题强调色以确保清晰锐利
         if (theme.IsLight)
         {
             OrbTextPanel.Effect = null;
-            CapsuleShadow.Color = WpfColor.FromRgb(15, 23, 42);
+            bool isSakura = string.Equals(theme.Id, "Sakura", StringComparison.OrdinalIgnoreCase);
+            CapsuleShadow.Color = isSakura ? WpfColor.FromRgb(131, 24, 67) : WpfColor.FromRgb(15, 23, 42);
             CapsuleShadow.BlurRadius = 14;
             CapsuleShadow.ShadowDepth = 3;
-            CapsuleShadow.Opacity = 0.16;
-            InnerGlowBorder.Opacity = 0.65;
+            CapsuleShadow.Opacity = isSakura ? 0.14 : 0.16;
+            InnerGlowBorder.Opacity = isSakura ? 0.68 : 0.65;
+            RocketSvg.SetResourceReference(WpfShape.FillProperty, "BrandAccent");
         }
         else
         {
+            bool isPixel = string.Equals(theme.Id, "Minecraft", StringComparison.OrdinalIgnoreCase);
             OrbTextPanel.Effect = new DropShadowEffect
             {
                 Color = WpfColors.Black,
-                BlurRadius = 4,
-                ShadowDepth = 0.8,
-                Opacity = 0.55
+                BlurRadius = isPixel ? 0 : 4,
+                ShadowDepth = isPixel ? 1.5 : 0.8,
+                Opacity = isPixel ? 0.72 : 0.55
             };
-            CapsuleShadow.Color = WpfColors.Black;
-            CapsuleShadow.BlurRadius = 14;
-            CapsuleShadow.ShadowDepth = 3;
-            CapsuleShadow.Opacity = theme.Id == "Hud" ? 0.30 : 0.28;
-            InnerGlowBorder.Opacity = theme.Id == "Hud" ? 0.42 : 0.28;
+            RocketSvg.Fill = WpfBrushes.White;
+
+            if (isPixel)
+            {
+                // Minecraft 像素方块风：去除柔化阴影，使用利落硬朗投影
+                CapsuleShadow.Color = WpfColor.FromRgb(8, 12, 8);
+                CapsuleShadow.BlurRadius = 0;
+                CapsuleShadow.ShadowDepth = 3;
+                CapsuleShadow.Opacity = 0.42;
+                InnerGlowBorder.Opacity = 0.24;
+            }
+            else if (theme.Id is "Cyberpunk" or "Evangelion" or "StarWars" or "Hextech" or "Marvel" or "Zelda" or "Aurora")
+            {
+                // 霓虹 / 金属 / 幻想高风格主题：克制主题色外微光，与主题边框形成整体气场
+                CapsuleShadow.Color = glowColor;
+                CapsuleShadow.BlurRadius = 18;
+                CapsuleShadow.ShadowDepth = 2.5;
+                CapsuleShadow.Opacity = 0.34;
+                InnerGlowBorder.Opacity = 0.38;
+            }
+            else
+            {
+                bool isHud = string.Equals(theme.Id, "Hud", StringComparison.OrdinalIgnoreCase);
+                CapsuleShadow.Color = WpfColors.Black;
+                CapsuleShadow.BlurRadius = 14;
+                CapsuleShadow.ShadowDepth = 3;
+                CapsuleShadow.Opacity = isHud ? 0.30 : 0.28;
+                InnerGlowBorder.Opacity = isHud ? 0.42 : 0.28;
+            }
         }
 
-        RocketGlow.Color = theme.Id switch
+        RocketGlow.Color = glowColor;
+        RocketGlow.Opacity = theme.IsLight ? 0.50 : 0.82;
+
+        if (IsLoaded)
         {
-            "Frost" => WpfColor.FromRgb(14, 165, 233),
-            "Hud" => WpfColor.FromRgb(34, 211, 238),
-            "Aurora" => WpfColor.FromRgb(167, 139, 250),
-            _ => WpfColor.FromRgb(52, 211, 153)
-        };
-        RocketGlow.Opacity = theme.IsLight ? 0.55 : 0.82;
+            WindowVisualHelper.SetImmersiveDarkMode(this, !theme.IsLight);
+        }
+
+        if (_isHiddenAtEdge && _dockedEdge != DockEdge.None)
+        {
+            UpdateEdgeDockVisuals(theme, _dockedEdge);
+            StartEdgeDockPulse(theme);
+        }
+    }
+
+    private void RebuildThemeMenuItems()
+    {
+        MenuThemeRoot.Items.Clear();
+        var itemStyle = TryFindResource("ModernMenuItem") as WpfStyle;
+        string activeTheme = ThemeManager.Current.Id;
+
+        foreach (var preset in ThemeManager.Presets)
+        {
+            string themeId = preset.Id;
+            var primaryColor = ParseHexColor(preset.SwatchHex, WpfColor.FromRgb(16, 185, 129));
+            var secondaryColor = ParseHexColor(preset.SwatchSecondaryHex, primaryColor);
+
+            var swatchBrush = new LinearGradientBrush(
+                primaryColor,
+                secondaryColor,
+                new WpfPoint(0, 0),
+                new WpfPoint(1, 1));
+            swatchBrush.Freeze();
+
+            var dot = new WpfEllipse
+            {
+                Width = 8,
+                Height = 8,
+                Fill = swatchBrush,
+                StrokeThickness = 0.7,
+                VerticalAlignment = WpfVerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 7, 0)
+            };
+            dot.SetResourceReference(WpfShape.StrokeProperty, "BorderPrimary");
+
+            var label = new WpfTextBlock
+            {
+                Text = L.Get($"Menu.Theme.{themeId}"),
+                VerticalAlignment = WpfVerticalAlignment.Center
+            };
+
+            var headerPanel = new WpfStackPanel
+            {
+                Orientation = WpfOrientation.Horizontal,
+                VerticalAlignment = WpfVerticalAlignment.Center
+            };
+            headerPanel.Children.Add(dot);
+            headerPanel.Children.Add(label);
+
+            var menuItem = new WpfMenuItem
+            {
+                Header = headerPanel,
+                Tag = themeId,
+                IsCheckable = true,
+                IsChecked = string.Equals(activeTheme, themeId, StringComparison.OrdinalIgnoreCase)
+            };
+            if (itemStyle != null)
+            {
+                menuItem.Style = itemStyle;
+            }
+            menuItem.Click += (_, _) => SwitchTheme(themeId);
+            MenuThemeRoot.Items.Add(menuItem);
+        }
     }
 
     private void SyncMenuChecks()
@@ -242,6 +383,7 @@ public partial class BallWindow : Window
         MenuTopMost.IsChecked = _settings.AlwaysOnTop;
         MenuEdgeDock.IsChecked = _settings.AutoEdgeDock;
         MenuLockPos.IsChecked = _settings.LockPosition;
+        MenuSoundFx.IsChecked = _settings.SoundFxEnabled;
         MenuAutoBoost.IsChecked = _settings.AutoBoostEnabled;
         MenuAutoStart.IsChecked = AppSettings.IsAutoStartEnabled();
 
@@ -250,10 +392,13 @@ public partial class BallWindow : Window
         MenuModePill.IsChecked = _settings.DisplayMode == BallDisplayMode.MiniPill;
 
         string activeTheme = ThemeManager.Current.Id;
-        MenuThemeObsidian.IsChecked = string.Equals(activeTheme, "Obsidian", StringComparison.OrdinalIgnoreCase);
-        MenuThemeFrost.IsChecked = string.Equals(activeTheme, "Frost", StringComparison.OrdinalIgnoreCase);
-        MenuThemeHud.IsChecked = string.Equals(activeTheme, "Hud", StringComparison.OrdinalIgnoreCase);
-        MenuThemeAurora.IsChecked = string.Equals(activeTheme, "Aurora", StringComparison.OrdinalIgnoreCase);
+        foreach (object item in MenuThemeRoot.Items)
+        {
+            if (item is WpfMenuItem mi && mi.Tag is string themeId)
+            {
+                mi.IsChecked = string.Equals(activeTheme, themeId, StringComparison.OrdinalIgnoreCase);
+            }
+        }
 
         string activeLang = L.ConfiguredLanguage;
         MenuLangAuto.IsChecked = string.Equals(activeLang, L.LangAuto, StringComparison.OrdinalIgnoreCase);
@@ -298,10 +443,7 @@ public partial class BallWindow : Window
         MenuModePill.Header = L.Get("Menu.Mode.Pill");
 
         MenuThemeRoot.Header = L.Get("Menu.Theme");
-        MenuThemeObsidian.Header = L.Get("Menu.Theme.Obsidian");
-        MenuThemeFrost.Header = L.Get("Menu.Theme.Frost");
-        MenuThemeHud.Header = L.Get("Menu.Theme.Hud");
-        MenuThemeAurora.Header = L.Get("Menu.Theme.Aurora");
+        RebuildThemeMenuItems();
 
         MenuLangRoot.Header = L.Get("Menu.Language");
         MenuLangAuto.Header = L.Get("Menu.Lang.Auto");
@@ -311,6 +453,7 @@ public partial class BallWindow : Window
         MenuTopMost.Header = L.Get("Menu.TopMost");
         MenuEdgeDock.Header = L.Get("Menu.EdgeDock");
         MenuLockPos.Header = L.Get("Menu.LockPos");
+        MenuSoundFx.Header = L.Get("Menu.SoundFx");
         MenuAutoBoost.Header = L.Format("Menu.AutoBoost", _settings.AutoBoostThreshold);
         MenuAutoStart.Header = L.Get("Menu.AutoStart");
         MenuRestartAdmin.Header = L.Get("Menu.RunAsAdmin");
@@ -394,6 +537,7 @@ public partial class BallWindow : Window
         CancelEdgeAnimationPreservePosition();
         _isHiddenAtEdge = false;
         _dockedEdge = DockEdge.None;
+        HideEdgeDockVisuals(immediate: true);
         var wa = SystemParameters.WorkArea;
         Left = Math.Max(wa.Left + 24, wa.Right - 196);
         Top = wa.Top + 96;
@@ -651,31 +795,35 @@ public partial class BallWindow : Window
         var wa = GetCurrentWorkArea();
         _isHiddenAtEdge = true;
 
+        // 结合外层 14px 阴影边距，左右贴边露出约 30px 胶囊端面，上贴边露出约 26px 胶囊底缘
         if (_dockedEdge == DockEdge.Right)
         {
             _unhiddenPos = Left;
-            AnimateWindowCoord(LeftProperty, wa.Right - 36);
+            AnimateWindowCoord(LeftProperty, wa.Right - 44, isExpanding: false);
         }
         else if (_dockedEdge == DockEdge.Left)
         {
             _unhiddenPos = Left;
-            AnimateWindowCoord(LeftProperty, wa.Left - ActualWidth + 36);
+            AnimateWindowCoord(LeftProperty, wa.Left - ActualWidth + 44, isExpanding: false);
         }
         else if (_dockedEdge == DockEdge.Top)
         {
             _unhiddenPos = Top;
-            AnimateWindowCoord(TopProperty, wa.Top - ActualHeight + 30);
+            AnimateWindowCoord(TopProperty, wa.Top - ActualHeight + 40, isExpanding: false);
         }
+
+        ShowEdgeDockVisuals(_dockedEdge);
     }
 
     private void ExpandFromEdge(bool immediate = false)
     {
         if (!_isHiddenAtEdge) return;
         _isHiddenAtEdge = false;
+        HideEdgeDockVisuals(immediate);
         if (_dockedEdge == DockEdge.Left || _dockedEdge == DockEdge.Right)
-            AnimateWindowCoord(LeftProperty, _unhiddenPos, immediate);
+            AnimateWindowCoord(LeftProperty, _unhiddenPos, immediate, isExpanding: true);
         else if (_dockedEdge == DockEdge.Top)
-            AnimateWindowCoord(TopProperty, _unhiddenPos, immediate);
+            AnimateWindowCoord(TopProperty, _unhiddenPos, immediate, isExpanding: true);
     }
 
     private (double AnchorLeft, double AnchorTop) EnsureExpandedAndGetAnchor()
@@ -717,7 +865,24 @@ public partial class BallWindow : Window
         Top = curTop;
     }
 
-    private void AnimateWindowCoord(DependencyProperty prop, double target, bool immediate = false)
+    private static (int DurationMs, IEasingFunction Easing) GetEdgeDockPhysics(string themeId, bool isExpanding)
+    {
+        return themeId switch
+        {
+            "Evangelion" => (165, new PowerEase { EasingMode = EasingMode.EaseOut, Power = 3.8 }),
+            "Minecraft" => (160, new QuarticEase { EasingMode = EasingMode.EaseOut }),
+            "Hud" or "Cyberpunk" => (170, new CubicEase { EasingMode = EasingMode.EaseOut }),
+            "Sakura" or "Ghibli" or "Aurora" or "Hogwarts" => isExpanding
+                ? (280, new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 })
+                : (250, new CubicEase { EasingMode = EasingMode.EaseInOut }),
+            "StarWars" or "Marvel" or "Hextech" or "Zelda" => isExpanding
+                ? (210, new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.30 })
+                : (195, new CubicEase { EasingMode = EasingMode.EaseOut }),
+            _ => (210, new CubicEase { EasingMode = EasingMode.EaseOut })
+        };
+    }
+
+    private void AnimateWindowCoord(DependencyProperty prop, double target, bool immediate = false, bool isExpanding = false)
     {
         int gen = ++_edgeAnimGen;
         if (immediate)
@@ -731,9 +896,10 @@ public partial class BallWindow : Window
         _isEdgeAnimating = true;
         double current = (double)GetValue(prop);
         SetValue(prop, current);
-        var anim = new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(210))
+        var (durationMs, easing) = GetEdgeDockPhysics(ThemeManager.Current.Id, isExpanding);
+        var anim = new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(durationMs))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = easing,
             FillBehavior = FillBehavior.HoldEnd
         };
         anim.Completed += (_, _) =>
@@ -744,6 +910,500 @@ public partial class BallWindow : Window
             BeginAnimation(prop, null);
         };
         BeginAnimation(prop, anim);
+    }
+
+    private static SolidColorBrush MakeSolid(WpfColor color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static LinearGradientBrush MakeGradient(WpfColor start, WpfColor end, bool isHorizontal)
+    {
+        var brush = new LinearGradientBrush(
+            start,
+            end,
+            new WpfPoint(0, 0),
+            isHorizontal ? new WpfPoint(1, 0) : new WpfPoint(0, 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static DropShadowEffect MakeGlow(WpfColor color, double blurRadius, double opacity)
+    {
+        return new DropShadowEffect
+        {
+            Color = color,
+            BlurRadius = blurRadius,
+            ShadowDepth = 0,
+            Opacity = opacity
+        };
+    }
+
+    private Geometry ResolveCurrentBoostIconOrFallback(Geometry fallback)
+    {
+        return TryFindResource("CurrentBoostIcon") is Geometry geom ? geom : fallback;
+    }
+
+    private void ConfigureEdgeGlowRim(DockEdge edge, WpfBrush brush, WpfColor glowColor, double thickness, double length)
+    {
+        EdgeDockGlowRim.Background = brush;
+        EdgeDockGlowRim.CornerRadius = new CornerRadius(thickness * 0.5);
+        EdgeDockGlowRim.Effect = MakeGlow(glowColor, 8, 0.85);
+        EdgeDockGlowRim.Visibility = Visibility.Visible;
+
+        if (edge == DockEdge.Right)
+        {
+            EdgeDockGlowRim.HorizontalAlignment = WpfHorizontalAlignment.Left;
+            EdgeDockGlowRim.VerticalAlignment = WpfVerticalAlignment.Center;
+            EdgeDockGlowRim.Width = thickness;
+            EdgeDockGlowRim.Height = length;
+            EdgeDockGlowRim.Margin = new Thickness(1, 0, 0, 0);
+        }
+        else if (edge == DockEdge.Left)
+        {
+            EdgeDockGlowRim.HorizontalAlignment = WpfHorizontalAlignment.Right;
+            EdgeDockGlowRim.VerticalAlignment = WpfVerticalAlignment.Center;
+            EdgeDockGlowRim.Width = thickness;
+            EdgeDockGlowRim.Height = length;
+            EdgeDockGlowRim.Margin = new Thickness(0, 0, 1, 0);
+        }
+        else
+        {
+            EdgeDockGlowRim.HorizontalAlignment = WpfHorizontalAlignment.Center;
+            EdgeDockGlowRim.VerticalAlignment = WpfVerticalAlignment.Bottom;
+            EdgeDockGlowRim.Width = length;
+            EdgeDockGlowRim.Height = thickness;
+            EdgeDockGlowRim.Margin = new Thickness(0, 0, 0, 1);
+        }
+    }
+
+    private void UpdateEdgeDockVisuals(ThemeDescriptor theme, DockEdge edge)
+    {
+        bool isHorizontal = edge == DockEdge.Top;
+
+        if (edge == DockEdge.Right)
+        {
+            EdgeDockOverlay.HorizontalAlignment = WpfHorizontalAlignment.Left;
+            EdgeDockOverlay.VerticalAlignment = WpfVerticalAlignment.Stretch;
+            EdgeDockOverlay.Width = 26;
+            EdgeDockOverlay.Height = double.NaN;
+            EdgeDockOverlay.Margin = new Thickness(2, 2, 0, 2);
+        }
+        else if (edge == DockEdge.Left)
+        {
+            EdgeDockOverlay.HorizontalAlignment = WpfHorizontalAlignment.Right;
+            EdgeDockOverlay.VerticalAlignment = WpfVerticalAlignment.Stretch;
+            EdgeDockOverlay.Width = 26;
+            EdgeDockOverlay.Height = double.NaN;
+            EdgeDockOverlay.Margin = new Thickness(0, 2, 2, 2);
+        }
+        else
+        {
+            EdgeDockOverlay.HorizontalAlignment = WpfHorizontalAlignment.Stretch;
+            EdgeDockOverlay.VerticalAlignment = WpfVerticalAlignment.Bottom;
+            EdgeDockOverlay.Width = double.NaN;
+            EdgeDockOverlay.Height = 22;
+            EdgeDockOverlay.Margin = new Thickness(2, 0, 2, 2);
+        }
+
+        // 重置各子视觉元素避免跨主题残留
+        EdgeDockGlowRim.Visibility = Visibility.Collapsed;
+        EdgeDockGlowRim.Effect = null;
+        EdgeDockBarsPanel.Visibility = Visibility.Collapsed;
+        EdgeDockBarsPanel.Orientation = isHorizontal ? WpfOrientation.Vertical : WpfOrientation.Horizontal;
+        EdgeDockPrimaryBar.BorderBrush = null;
+        EdgeDockPrimaryBar.BorderThickness = new Thickness(0);
+        EdgeDockPrimaryBar.Margin = new Thickness(0);
+        EdgeDockPrimaryBar.Effect = null;
+        EdgeDockCoreBar.Visibility = Visibility.Collapsed;
+        EdgeDockSecondaryBar.Visibility = Visibility.Collapsed;
+        EdgeDockSecondaryBar.BorderBrush = null;
+        EdgeDockSecondaryBar.BorderThickness = new Thickness(0);
+        EdgeDockSecondaryBar.Margin = new Thickness(0);
+        EdgeDockSecondaryBar.Effect = null;
+        EdgeDockIconPanel.Visibility = Visibility.Collapsed;
+        EdgeDockIconPanel.Orientation = isHorizontal ? WpfOrientation.Horizontal : WpfOrientation.Vertical;
+        EdgeDockIcon.Visibility = Visibility.Collapsed;
+        EdgeDockIcon.Effect = null;
+        EdgeDockAccentDot.Visibility = Visibility.Collapsed;
+        EdgeDockAccentDot.Margin = new Thickness(0);
+        EdgeDockAccentDot.Effect = null;
+
+        WpfColor glowColor = ResolveBoostGlowColor(theme);
+
+        switch (theme.Id)
+        {
+            case "StarWars":
+            {
+                // 绝地光剑发光刃条：主题外发光 + 纯白炽热剑芯
+                EdgeDockBarsPanel.Visibility = Visibility.Visible;
+                EdgeDockPrimaryBar.Width = isHorizontal ? 24 : 4.5;
+                EdgeDockPrimaryBar.Height = isHorizontal ? 4.5 : 24;
+                EdgeDockPrimaryBar.CornerRadius = new CornerRadius(2.25);
+                EdgeDockPrimaryBar.Background = MakeSolid(glowColor);
+                EdgeDockPrimaryBar.Effect = MakeGlow(glowColor, 11, 0.95);
+
+                EdgeDockCoreBar.Visibility = Visibility.Visible;
+                EdgeDockCoreBar.Width = isHorizontal ? 21 : 1.8;
+                EdgeDockCoreBar.Height = isHorizontal ? 1.8 : 21;
+                EdgeDockCoreBar.CornerRadius = new CornerRadius(0.9);
+                EdgeDockCoreBar.Background = WpfBrushes.White;
+                break;
+            }
+
+            case "Marvel":
+            {
+                // 阿斯加德雷神之锤微缩图标 + 电光蓝微呼吸发光边
+                var thunderBlue = WpfColor.FromRgb(56, 189, 248);
+                ConfigureEdgeGlowRim(edge, MakeSolid(thunderBlue), thunderBlue, 2.4, 18);
+                EdgeDockIconPanel.Visibility = Visibility.Visible;
+                EdgeDockIcon.Visibility = Visibility.Visible;
+                EdgeDockIcon.Data = ResolveCurrentBoostIconOrFallback(FallbackMjolnirGeometry);
+                EdgeDockIcon.Width = 13;
+                EdgeDockIcon.Height = 13;
+                EdgeDockIcon.Fill = MakeSolid(WpfColor.FromRgb(224, 242, 254));
+                EdgeDockIcon.Effect = MakeGlow(thunderBlue, 8, 0.90);
+                break;
+            }
+
+            case "Hextech":
+            {
+                // 古铜金海克斯符文晶菱把手 + 青金微光
+                var hexCyan = WpfColor.FromRgb(10, 200, 185);
+                var hexGold = WpfColor.FromRgb(200, 155, 60);
+                ConfigureEdgeGlowRim(edge, MakeGradient(hexGold, hexCyan, isHorizontal), hexCyan, 2.2, 18);
+                EdgeDockIconPanel.Visibility = Visibility.Visible;
+                EdgeDockIcon.Visibility = Visibility.Visible;
+                EdgeDockIcon.Data = HexRuneDiamondGeometry;
+                EdgeDockIcon.Width = 13;
+                EdgeDockIcon.Height = 13;
+                EdgeDockIcon.Fill = MakeGradient(WpfColor.FromRgb(240, 208, 128), hexGold, isHorizontal);
+                EdgeDockIcon.Effect = MakeGlow(hexCyan, 9, 0.88);
+                break;
+            }
+
+            case "Hogwarts":
+            {
+                // 鎏金魔杖星芒徽记 + 暖金微光呼吸边
+                var warmGold = WpfColor.FromRgb(245, 197, 66);
+                ConfigureEdgeGlowRim(edge, MakeSolid(warmGold), warmGold, 2.2, 18);
+                EdgeDockIconPanel.Visibility = Visibility.Visible;
+                EdgeDockIcon.Visibility = Visibility.Visible;
+                EdgeDockIcon.Data = HogwartsStarGeometry;
+                EdgeDockIcon.Width = 13;
+                EdgeDockIcon.Height = 13;
+                EdgeDockIcon.Fill = MakeSolid(WpfColor.FromRgb(254, 243, 199));
+                EdgeDockIcon.Effect = MakeGlow(warmGold, 9, 0.90);
+
+                EdgeDockAccentDot.Visibility = Visibility.Visible;
+                EdgeDockAccentDot.Width = 3.5;
+                EdgeDockAccentDot.Height = 3.5;
+                EdgeDockAccentDot.CornerRadius = new CornerRadius(2);
+                EdgeDockAccentDot.Background = MakeSolid(warmGold);
+                EdgeDockAccentDot.Margin = isHorizontal ? new Thickness(3, 0, 0, 0) : new Thickness(0, 2.5, 0, 0);
+                EdgeDockAccentDot.Effect = MakeGlow(warmGold, 5, 0.85);
+                break;
+            }
+
+            case "Evangelion":
+            {
+                // NERV 荧光绿 + 警戒橙双色机甲警示条
+                var evaGreen = WpfColor.FromRgb(57, 255, 20);
+                var nervOrange = WpfColor.FromRgb(255, 107, 0);
+                EdgeDockBarsPanel.Visibility = Visibility.Visible;
+                EdgeDockPrimaryBar.Width = isHorizontal ? 22 : 3.2;
+                EdgeDockPrimaryBar.Height = isHorizontal ? 3.2 : 22;
+                EdgeDockPrimaryBar.CornerRadius = new CornerRadius(0.5);
+                EdgeDockPrimaryBar.Background = MakeSolid(evaGreen);
+                EdgeDockPrimaryBar.Effect = MakeGlow(evaGreen, 7, 0.85);
+
+                EdgeDockSecondaryBar.Visibility = Visibility.Visible;
+                EdgeDockSecondaryBar.Width = isHorizontal ? 22 : 3.2;
+                EdgeDockSecondaryBar.Height = isHorizontal ? 3.2 : 22;
+                EdgeDockSecondaryBar.CornerRadius = new CornerRadius(0.5);
+                EdgeDockSecondaryBar.Margin = isHorizontal ? new Thickness(0, 2.5, 0, 0) : new Thickness(2.5, 0, 0, 0);
+                EdgeDockSecondaryBar.Background = MakeSolid(nervOrange);
+                EdgeDockSecondaryBar.Effect = MakeGlow(nervOrange, 7, 0.85);
+                break;
+            }
+
+            case "Minecraft":
+            {
+                // 像素钻石方块拉手：零柔化硬朗直角
+                var diamondBright = WpfColor.FromRgb(56, 232, 238);
+                var diamondDark = WpfColor.FromRgb(14, 116, 144);
+                EdgeDockBarsPanel.Visibility = Visibility.Visible;
+                EdgeDockPrimaryBar.Width = isHorizontal ? 18 : 7;
+                EdgeDockPrimaryBar.Height = isHorizontal ? 7 : 18;
+                EdgeDockPrimaryBar.CornerRadius = new CornerRadius(0);
+                EdgeDockPrimaryBar.Background = MakeSolid(diamondBright);
+                EdgeDockPrimaryBar.BorderBrush = MakeSolid(diamondDark);
+                EdgeDockPrimaryBar.BorderThickness = new Thickness(1.2);
+
+                EdgeDockCoreBar.Visibility = Visibility.Visible;
+                EdgeDockCoreBar.Width = isHorizontal ? 11 : 2.4;
+                EdgeDockCoreBar.Height = isHorizontal ? 2.4 : 11;
+                EdgeDockCoreBar.CornerRadius = new CornerRadius(0);
+                EdgeDockCoreBar.Background = MakeSolid(WpfColor.FromRgb(207, 250, 254));
+                break;
+            }
+
+            case "Cyberpunk":
+            {
+                // 赛博亮黄 + 洋红双色错位故障霓虹细条
+                var cyberYellow = WpfColor.FromRgb(252, 238, 10);
+                var cyberMagenta = WpfColor.FromRgb(255, 0, 127);
+                EdgeDockBarsPanel.Visibility = Visibility.Visible;
+                EdgeDockPrimaryBar.Width = isHorizontal ? 22 : 2.8;
+                EdgeDockPrimaryBar.Height = isHorizontal ? 2.8 : 22;
+                EdgeDockPrimaryBar.CornerRadius = new CornerRadius(0.5);
+                EdgeDockPrimaryBar.Background = MakeSolid(cyberYellow);
+                EdgeDockPrimaryBar.Effect = MakeGlow(cyberYellow, 8, 0.90);
+
+                EdgeDockSecondaryBar.Visibility = Visibility.Visible;
+                EdgeDockSecondaryBar.Width = isHorizontal ? 18 : 2.2;
+                EdgeDockSecondaryBar.Height = isHorizontal ? 2.2 : 18;
+                EdgeDockSecondaryBar.CornerRadius = new CornerRadius(0.5);
+                EdgeDockSecondaryBar.Margin = isHorizontal ? new Thickness(4, 2, -4, 0) : new Thickness(2.5, 4, 0, -4);
+                EdgeDockSecondaryBar.Background = MakeSolid(cyberMagenta);
+                EdgeDockSecondaryBar.Effect = MakeGlow(cyberMagenta, 8, 0.90);
+                break;
+            }
+
+            case "Ghibli":
+            {
+                // 翠绿叶片徽记 + 暖琥珀萤火微光圆点
+                var leafGreen = WpfColor.FromRgb(74, 222, 128);
+                var fireflyAmber = WpfColor.FromRgb(251, 191, 36);
+                EdgeDockIconPanel.Visibility = Visibility.Visible;
+                EdgeDockIcon.Visibility = Visibility.Visible;
+                EdgeDockIcon.Data = ResolveCurrentBoostIconOrFallback(FallbackLeafGeometry);
+                EdgeDockIcon.Width = 12;
+                EdgeDockIcon.Height = 12;
+                EdgeDockIcon.Fill = MakeSolid(leafGreen);
+                EdgeDockIcon.Effect = MakeGlow(leafGreen, 6, 0.55);
+
+                EdgeDockAccentDot.Visibility = Visibility.Visible;
+                EdgeDockAccentDot.Width = 5;
+                EdgeDockAccentDot.Height = 5;
+                EdgeDockAccentDot.CornerRadius = new CornerRadius(2.5);
+                EdgeDockAccentDot.Background = MakeSolid(fireflyAmber);
+                EdgeDockAccentDot.Margin = isHorizontal ? new Thickness(4, 0, 0, 0) : new Thickness(0, 4, 0, 0);
+                EdgeDockAccentDot.Effect = MakeGlow(fireflyAmber, 8, 0.95);
+                break;
+            }
+
+            case "Zelda":
+            {
+                // 希卡圣庙发光蓝三角力量徽印
+                var sheikahBlue = WpfColor.FromRgb(56, 217, 255);
+                ConfigureEdgeGlowRim(edge, MakeSolid(sheikahBlue), sheikahBlue, 2.0, 16);
+                EdgeDockIconPanel.Visibility = Visibility.Visible;
+                EdgeDockIcon.Visibility = Visibility.Visible;
+                EdgeDockIcon.Data = ResolveCurrentBoostIconOrFallback(FallbackTriforceGeometry);
+                EdgeDockIcon.Width = 13;
+                EdgeDockIcon.Height = 13;
+                EdgeDockIcon.Fill = MakeSolid(WpfColor.FromRgb(186, 244, 255));
+                EdgeDockIcon.Effect = MakeGlow(sheikahBlue, 9, 0.95);
+                break;
+            }
+
+            case "Sakura":
+            {
+                // 樱花粉小花瓣图标 + 柔和粉白微光
+                var sakuraPink = WpfColor.FromRgb(236, 72, 153);
+                var sakuraBlush = WpfColor.FromRgb(249, 168, 212);
+                ConfigureEdgeGlowRim(edge, MakeSolid(sakuraBlush), sakuraPink, 2.2, 18);
+                EdgeDockIconPanel.Visibility = Visibility.Visible;
+                EdgeDockIcon.Visibility = Visibility.Visible;
+                EdgeDockIcon.Data = ResolveCurrentBoostIconOrFallback(FallbackSakuraGeometry);
+                EdgeDockIcon.Width = 13;
+                EdgeDockIcon.Height = 13;
+                EdgeDockIcon.Fill = MakeSolid(sakuraPink);
+                EdgeDockIcon.Effect = MakeGlow(sakuraBlush, 7, 0.85);
+                break;
+            }
+
+            case "Hud":
+            {
+                // 电光青双刻度短线
+                var hudCyan = WpfColor.FromRgb(34, 211, 238);
+                EdgeDockBarsPanel.Visibility = Visibility.Visible;
+                EdgeDockPrimaryBar.Width = isHorizontal ? 18 : 2;
+                EdgeDockPrimaryBar.Height = isHorizontal ? 2 : 18;
+                EdgeDockPrimaryBar.CornerRadius = new CornerRadius(0.5);
+                EdgeDockPrimaryBar.Background = MakeSolid(hudCyan);
+                EdgeDockPrimaryBar.Effect = MakeGlow(hudCyan, 6, 0.80);
+
+                EdgeDockSecondaryBar.Visibility = Visibility.Visible;
+                EdgeDockSecondaryBar.Width = isHorizontal ? 12 : 2;
+                EdgeDockSecondaryBar.Height = isHorizontal ? 2 : 12;
+                EdgeDockSecondaryBar.CornerRadius = new CornerRadius(0.5);
+                EdgeDockSecondaryBar.Margin = isHorizontal ? new Thickness(0, 3, 0, 0) : new Thickness(3, 0, 0, 0);
+                EdgeDockSecondaryBar.Background = MakeSolid(WpfColor.FromRgb(103, 232, 249));
+                EdgeDockSecondaryBar.Effect = MakeGlow(hudCyan, 5, 0.65);
+                break;
+            }
+
+            case "Aurora":
+            {
+                // 紫粉渐变柔光药丸条
+                var auroraViolet = WpfColor.FromRgb(167, 139, 250);
+                var auroraPink = WpfColor.FromRgb(244, 114, 182);
+                EdgeDockBarsPanel.Visibility = Visibility.Visible;
+                EdgeDockPrimaryBar.Width = isHorizontal ? 22 : 4;
+                EdgeDockPrimaryBar.Height = isHorizontal ? 4 : 22;
+                EdgeDockPrimaryBar.CornerRadius = new CornerRadius(2);
+                EdgeDockPrimaryBar.Background = MakeGradient(auroraViolet, auroraPink, isHorizontal);
+                EdgeDockPrimaryBar.Effect = MakeGlow(auroraViolet, 10, 0.90);
+                break;
+            }
+
+            default:
+            {
+                // Obsidian / Frost 等经典主题：4px 动态主题微光药丸手柄条
+                var pillColor = ParseHexColor(theme.SwatchHex, glowColor);
+                EdgeDockBarsPanel.Visibility = Visibility.Visible;
+                EdgeDockPrimaryBar.Width = isHorizontal ? 22 : 4;
+                EdgeDockPrimaryBar.Height = isHorizontal ? 4 : 22;
+                EdgeDockPrimaryBar.CornerRadius = new CornerRadius(2);
+                EdgeDockPrimaryBar.Background = MakeSolid(pillColor);
+                EdgeDockPrimaryBar.Effect = MakeGlow(glowColor, theme.IsLight ? 6 : 8, theme.IsLight ? 0.55 : 0.80);
+                break;
+            }
+        }
+    }
+
+    private void StartEdgeDockPulse(ThemeDescriptor theme)
+    {
+        StopEdgeDockPulse();
+
+        // Minecraft 保持像素硬朗稳态不柔化呼吸
+        if (string.Equals(theme.Id, "Minecraft", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        double cycleSeconds = theme.Id switch
+        {
+            "Ghibli" => 2.3,
+            "Sakura" or "Aurora" => 2.0,
+            "Cyberpunk" or "Evangelion" or "Hud" => 1.15,
+            _ => 1.55
+        };
+        double minOpacity = theme.Id switch
+        {
+            "Ghibli" => 0.45,
+            "Cyberpunk" or "Evangelion" => 0.62,
+            _ => 0.56
+        };
+
+        var pulse = new DoubleAnimation(1.0, minOpacity, TimeSpan.FromSeconds(cycleSeconds))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+
+        if (string.Equals(theme.Id, "Ghibli", StringComparison.OrdinalIgnoreCase))
+        {
+            // 萤火虫暖点独立极柔慢呼吸
+            EdgeDockAccentDot.BeginAnimation(OpacityProperty, pulse);
+        }
+        else
+        {
+            if (EdgeDockBarsPanel.Visibility == Visibility.Visible)
+                EdgeDockBarsPanel.BeginAnimation(OpacityProperty, pulse);
+            if (EdgeDockIconPanel.Visibility == Visibility.Visible)
+                EdgeDockIconPanel.BeginAnimation(OpacityProperty, pulse.Clone());
+            if (EdgeDockGlowRim.Visibility == Visibility.Visible)
+                EdgeDockGlowRim.BeginAnimation(OpacityProperty, pulse.Clone());
+        }
+    }
+
+    private void StopEdgeDockPulse()
+    {
+        EdgeDockBarsPanel.BeginAnimation(OpacityProperty, null);
+        EdgeDockBarsPanel.Opacity = 1.0;
+        EdgeDockIconPanel.BeginAnimation(OpacityProperty, null);
+        EdgeDockIconPanel.Opacity = 1.0;
+        EdgeDockGlowRim.BeginAnimation(OpacityProperty, null);
+        EdgeDockGlowRim.Opacity = 1.0;
+        EdgeDockAccentDot.BeginAnimation(OpacityProperty, null);
+        EdgeDockAccentDot.Opacity = 1.0;
+    }
+
+    private void ShowEdgeDockVisuals(DockEdge edge)
+    {
+        ++_edgeVisualGen;
+        UpdateEdgeDockVisuals(ThemeManager.Current, edge);
+        EdgeDockOverlay.Visibility = Visibility.Visible;
+
+        EdgeDockOverlay.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        RootCapsule.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0.86, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        CapsuleContentPanel.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0.20, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+
+        StartEdgeDockPulse(ThemeManager.Current);
+    }
+
+    private void HideEdgeDockVisuals(bool immediate)
+    {
+        int gen = ++_edgeVisualGen;
+        StopEdgeDockPulse();
+
+        if (immediate)
+        {
+            EdgeDockOverlay.BeginAnimation(OpacityProperty, null);
+            EdgeDockOverlay.Opacity = 0;
+            EdgeDockOverlay.Visibility = Visibility.Collapsed;
+            RootCapsule.BeginAnimation(OpacityProperty, null);
+            RootCapsule.Opacity = 1.0;
+            CapsuleContentPanel.BeginAnimation(OpacityProperty, null);
+            CapsuleContentPanel.Opacity = 1.0;
+            return;
+        }
+
+        var fadeOverlay = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(120))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        fadeOverlay.Completed += (_, _) =>
+        {
+            if (gen != _edgeVisualGen) return;
+            EdgeDockOverlay.BeginAnimation(OpacityProperty, null);
+            EdgeDockOverlay.Opacity = 0;
+            EdgeDockOverlay.Visibility = Visibility.Collapsed;
+        };
+        EdgeDockOverlay.BeginAnimation(OpacityProperty, fadeOverlay);
+
+        var restoreCapsule = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        restoreCapsule.Completed += (_, _) =>
+        {
+            if (gen != _edgeVisualGen) return;
+            RootCapsule.BeginAnimation(OpacityProperty, null);
+            RootCapsule.Opacity = 1.0;
+        };
+        RootCapsule.BeginAnimation(OpacityProperty, restoreCapsule);
+
+        var restoreContent = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        restoreContent.Completed += (_, _) =>
+        {
+            if (gen != _edgeVisualGen) return;
+            CapsuleContentPanel.BeginAnimation(OpacityProperty, null);
+            CapsuleContentPanel.Opacity = 1.0;
+        };
+        CapsuleContentPanel.BeginAnimation(OpacityProperty, restoreContent);
     }
 
     #endregion
@@ -923,6 +1583,7 @@ public partial class BallWindow : Window
         {
             PlayBoostSpringAnimation();
             _autoBoost.RecordManualBoost(DateTime.UtcNow);
+            ThemeSoundService.PlayBoostSound(ThemeManager.Current.Id, _settings.SoundFxEnabled);
             WaterOrb.StartBoostingEffect();
             PlayRocketLaunchAnimation();
 
@@ -938,11 +1599,24 @@ public partial class BallWindow : Window
             await UpdateLiveMetricsAsync(waitIfBusy: true, rollDurationMs: 560);
 
             int afterPct = Math.Clamp(_lastSnapshot?.MemoryPercent ?? result.AfterPercent, 0, 100);
-            string msg = result.FreedBytes >= 10 * 1024 * 1024
-                ? L.Format("Toast.Freed", FormatBytesClean(result.FreedBytes))
-                : (result.BeforePercent > afterPct
-                    ? L.Format("Toast.PercentDrop", result.BeforePercent, afterPct)
-                    : L.Format("Toast.Optimized", afterPct));
+            string msg;
+            if (result.FreedBytes >= 10 * 1024 * 1024)
+            {
+                string freedText = FormatBytesClean(result.FreedBytes);
+                string themeToastKey = $"Toast.Boost.{ThemeManager.Current.Id}";
+                string themePattern = L.Get(themeToastKey);
+                msg = !string.Equals(themePattern, themeToastKey, StringComparison.Ordinal)
+                    ? L.Format(themeToastKey, freedText)
+                    : L.Format("Toast.Freed", freedText);
+            }
+            else if (result.BeforePercent > afterPct)
+            {
+                msg = L.Format("Toast.PercentDrop", result.BeforePercent, afterPct);
+            }
+            else
+            {
+                msg = L.Format("Toast.Optimized", afterPct);
+            }
 
             ShowToast(msg, showCheck: true);
             if (_popup != null && _popup.IsVisible)
@@ -990,34 +1664,116 @@ public partial class BallWindow : Window
     private void PlayRocketLaunchAnimation()
     {
         int gen = ++_rocketAnimGen;
+        string themeId = ThemeManager.Current.Id;
 
         OrbTextPanel.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0.10, TimeSpan.FromMilliseconds(120)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         OrbTextScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.86, TimeSpan.FromMilliseconds(120)));
         OrbTextScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.86, TimeSpan.FromMilliseconds(120)));
 
+        bool isSwingProp = themeId is "Marvel" or "Minecraft" or "Hogwarts";
+        bool isFloatProp = themeId is "Sakura" or "Ghibli";
+
         var opacityAnim = new DoubleAnimationUsingKeyFrames();
-        opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)),
-            new CubicEase { EasingMode = EasingMode.EaseOut }));
-        opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.92, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(280))));
-        opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(540)),
-            new CubicEase { EasingMode = EasingMode.EaseIn }));
-
         var scaleAnimX = new DoubleAnimationUsingKeyFrames();
-        scaleAnimX.KeyFrames.Add(new LinearDoubleKeyFrame(0.55, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(1.06, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(160)),
-            new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }));
-        scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(0.76, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(540)),
-            new CubicEase { EasingMode = EasingMode.EaseIn }));
-        var scaleAnimY = scaleAnimX.Clone();
-
         var flyAnim = new DoubleAnimationUsingKeyFrames();
-        flyAnim.KeyFrames.Add(new LinearDoubleKeyFrame(13.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(2.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(170)),
-            new CubicEase { EasingMode = EasingMode.EaseOut }));
-        flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-26.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(540)),
-            new PowerEase { EasingMode = EasingMode.EaseIn, Power = 2.8 }));
+        DoubleAnimationUsingKeyFrames? rotateAnim = null;
+        DoubleAnimationUsingKeyFrames? swayAnim = null;
+
+        if (isSwingProp)
+        {
+            // 雷神之锤 / 钻石剑 / 魔杖：利落 -18° -> +12° -> 0° 蓄力挥动旋转 + 冲天升空
+            opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.98, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.94, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(320))));
+            opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(580)),
+                new CubicEase { EasingMode = EasingMode.EaseIn }));
+
+            scaleAnimX.KeyFrames.Add(new LinearDoubleKeyFrame(0.55, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(1.10, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(170)),
+                new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.38 }));
+            scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(0.78, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(580)),
+                new CubicEase { EasingMode = EasingMode.EaseIn }));
+
+            rotateAnim = new DoubleAnimationUsingKeyFrames();
+            rotateAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            rotateAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-18.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            rotateAnim.KeyFrames.Add(new EasingDoubleKeyFrame(12.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(250)),
+                new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }));
+            rotateAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360)),
+                new CubicEase { EasingMode = EasingMode.EaseInOut }));
+            rotateAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(580))));
+
+            flyAnim.KeyFrames.Add(new LinearDoubleKeyFrame(11.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(2.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(130)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-28.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(580)),
+                new PowerEase { EasingMode = EasingMode.EaseIn, Power = 2.8 }));
+        }
+        else if (isFloatProp)
+        {
+            // 樱花 / 树叶：轻盈飘旋 0° -> 35° 伴微弱上浮与柔和侧摆
+            opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(140)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.88, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380))));
+            opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(620)),
+                new SineEase { EasingMode = EasingMode.EaseIn }));
+
+            scaleAnimX.KeyFrames.Add(new LinearDoubleKeyFrame(0.62, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(1.04, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200)),
+                new SineEase { EasingMode = EasingMode.EaseOut }));
+            scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(0.86, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(620)),
+                new SineEase { EasingMode = EasingMode.EaseIn }));
+
+            rotateAnim = new DoubleAnimationUsingKeyFrames();
+            rotateAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            rotateAnim.KeyFrames.Add(new EasingDoubleKeyFrame(16.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(280)),
+                new SineEase { EasingMode = EasingMode.EaseInOut }));
+            rotateAnim.KeyFrames.Add(new EasingDoubleKeyFrame(35.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(620)),
+                new SineEase { EasingMode = EasingMode.EaseOut }));
+
+            flyAnim.KeyFrames.Add(new LinearDoubleKeyFrame(8.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(240)),
+                new SineEase { EasingMode = EasingMode.EaseOut }));
+            flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-14.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(620)),
+                new SineEase { EasingMode = EasingMode.EaseInOut }));
+
+            swayAnim = new DoubleAnimationUsingKeyFrames();
+            swayAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            swayAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-3.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(280)),
+                new SineEase { EasingMode = EasingMode.EaseInOut }));
+            swayAnim.KeyFrames.Add(new EasingDoubleKeyFrame(4.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(620)),
+                new SineEase { EasingMode = EasingMode.EaseInOut }));
+        }
+        else
+        {
+            // 其余主题：凌厉加速升空
+            opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            opacityAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0.92, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(280))));
+            opacityAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(540)),
+                new CubicEase { EasingMode = EasingMode.EaseIn }));
+
+            scaleAnimX.KeyFrames.Add(new LinearDoubleKeyFrame(0.55, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(1.06, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(160)),
+                new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }));
+            scaleAnimX.KeyFrames.Add(new EasingDoubleKeyFrame(0.76, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(540)),
+                new CubicEase { EasingMode = EasingMode.EaseIn }));
+
+            flyAnim.KeyFrames.Add(new LinearDoubleKeyFrame(13.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(2.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(170)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            flyAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-26.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(540)),
+                new PowerEase { EasingMode = EasingMode.EaseIn, Power = 2.8 }));
+        }
+
+        var scaleAnimY = scaleAnimX.Clone();
 
         opacityAnim.Completed += (_, _) =>
         {
@@ -1031,6 +1787,14 @@ public partial class BallWindow : Window
 
             RocketSvg.BeginAnimation(OpacityProperty, null);
             RocketSvg.Opacity = 0;
+            RocketScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            RocketScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            RocketScale.ScaleX = 0.55;
+            RocketScale.ScaleY = 0.55;
+            RocketRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            RocketRotate.Angle = 0;
+            RocketTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            RocketTransform.X = 0;
             RocketTransform.BeginAnimation(TranslateTransform.YProperty, null);
             RocketTransform.Y = 12;
         };
@@ -1039,6 +1803,26 @@ public partial class BallWindow : Window
         RocketScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnimX);
         RocketScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnimY);
         RocketTransform.BeginAnimation(TranslateTransform.YProperty, flyAnim);
+
+        if (rotateAnim != null)
+        {
+            RocketRotate.BeginAnimation(RotateTransform.AngleProperty, rotateAnim);
+        }
+        else
+        {
+            RocketRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            RocketRotate.Angle = 0;
+        }
+
+        if (swayAnim != null)
+        {
+            RocketTransform.BeginAnimation(TranslateTransform.XProperty, swayAnim);
+        }
+        else
+        {
+            RocketTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            RocketTransform.X = 0;
+        }
     }
 
     public void ShowToast(string text, bool showCheck = true)
@@ -1216,6 +2000,7 @@ public partial class BallWindow : Window
         _edgeDockTimer.Stop();
         _clickTimer.Stop();
         _memRollTimer.Stop();
+        StopEdgeDockPulse();
         ThemeManager.ThemeChanged -= OnGlobalThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;
 
@@ -1239,11 +2024,6 @@ public partial class BallWindow : Window
     private void MenuModeOrb_Click(object sender, RoutedEventArgs e) => SetDisplayMode(BallDisplayMode.OrbOnly);
     private void MenuModePill_Click(object sender, RoutedEventArgs e) => SetDisplayMode(BallDisplayMode.MiniPill);
 
-    private void MenuThemeObsidian_Click(object sender, RoutedEventArgs e) => SwitchTheme("Obsidian");
-    private void MenuThemeFrost_Click(object sender, RoutedEventArgs e) => SwitchTheme("Frost");
-    private void MenuThemeHud_Click(object sender, RoutedEventArgs e) => SwitchTheme("Hud");
-    private void MenuThemeAurora_Click(object sender, RoutedEventArgs e) => SwitchTheme("Aurora");
-
     private void MenuLangAuto_Click(object sender, RoutedEventArgs e) => SwitchLanguage(L.LangAuto);
     private void MenuLangEn_Click(object sender, RoutedEventArgs e) => SwitchLanguage(L.LangEn);
     private void MenuLangZh_Click(object sender, RoutedEventArgs e) => SwitchLanguage(L.LangZh);
@@ -1266,6 +2046,14 @@ public partial class BallWindow : Window
     private void MenuLockPos_Click(object sender, RoutedEventArgs e)
     {
         _settings.LockPosition = MenuLockPos.IsChecked;
+        _settings.Save();
+    }
+
+    private void MenuSoundFx_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.SoundFxEnabled = MenuSoundFx.IsChecked;
+        if (_settings.SoundFxEnabled)
+            ThemeSoundService.PlayBoostSound(ThemeManager.Current.Id, enabled: true);
         _settings.Save();
     }
 

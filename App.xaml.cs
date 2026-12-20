@@ -195,15 +195,32 @@ public partial class App : WpfApplication
         _trayIcon = new Forms.NotifyIcon
         {
             Visible = true,
-            Icon = CreateBallIcon(0),
+            Icon = CreateBallIcon(0, ThemeManager.Current),
             ContextMenuStrip = BuildTrayContextMenu()
         };
         RefreshTrayTooltip();
+        ThemeManager.ThemeChanged += OnTrayThemeChanged;
 
         _trayIcon.DoubleClick += async (_, _) =>
         {
             if (_ballWindow != null) await _ballWindow.TriggerBoostAsync();
         };
+    }
+
+    private void OnTrayThemeChanged(ThemeDescriptor theme)
+    {
+        if (_trayIcon == null || Dispatcher.HasShutdownStarted) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (_trayIcon == null) return;
+            try
+            {
+                var old = _trayIcon.Icon;
+                _trayIcon.Icon = CreateBallIcon(Math.Max(0, _lastTrayPct), theme);
+                old?.Dispose();
+            }
+            catch { }
+        });
     }
 
     private Forms.ContextMenuStrip BuildTrayContextMenu()
@@ -251,18 +268,27 @@ public partial class App : WpfApplication
         menu.Items.Add(modeMenu);
 
         var themeMenu = new Forms.ToolStripMenuItem(L.Get("Menu.Theme"));
-        var themeObsidian = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Obsidian"), null, (_, _) => _ballWindow?.SwitchTheme("Obsidian"));
-        var themeFrost = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Frost"), null, (_, _) => _ballWindow?.SwitchTheme("Frost"));
-        var themeHud = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Hud"), null, (_, _) => _ballWindow?.SwitchTheme("Hud"));
-        var themeAurora = new Forms.ToolStripMenuItem(L.Get("Menu.Theme.Aurora"), null, (_, _) => _ballWindow?.SwitchTheme("Aurora"));
-        themeMenu.DropDownItems.AddRange(new Forms.ToolStripItem[] { themeObsidian, themeFrost, themeHud, themeAurora });
+        var themeItems = new List<(string Id, Forms.ToolStripMenuItem Item)>(ThemeManager.Presets.Count);
+        foreach (var preset in ThemeManager.Presets)
+        {
+            string themeId = preset.Id;
+            var item = new Forms.ToolStripMenuItem(
+                L.Get($"Menu.Theme.{themeId}"),
+                null,
+                (_, _) => _ballWindow?.SwitchTheme(themeId))
+            {
+                Checked = string.Equals(ThemeManager.Current.Id, themeId, StringComparison.OrdinalIgnoreCase)
+            };
+            themeMenu.DropDownItems.Add(item);
+            themeItems.Add((themeId, item));
+        }
         themeMenu.DropDownOpening += (_, _) =>
         {
             string active = ThemeManager.Current.Id;
-            themeObsidian.Checked = string.Equals(active, "Obsidian", StringComparison.OrdinalIgnoreCase);
-            themeFrost.Checked = string.Equals(active, "Frost", StringComparison.OrdinalIgnoreCase);
-            themeHud.Checked = string.Equals(active, "Hud", StringComparison.OrdinalIgnoreCase);
-            themeAurora.Checked = string.Equals(active, "Aurora", StringComparison.OrdinalIgnoreCase);
+            foreach (var (id, item) in themeItems)
+            {
+                item.Checked = string.Equals(active, id, StringComparison.OrdinalIgnoreCase);
+            }
         };
         menu.Items.Add(themeMenu);
 
@@ -343,33 +369,76 @@ public partial class App : WpfApplication
         try
         {
             var old = _trayIcon.Icon;
-            _trayIcon.Icon = CreateBallIcon(memPct);
+            _trayIcon.Icon = CreateBallIcon(memPct, ThemeManager.Current);
             RefreshTrayTooltip();
             old?.Dispose();
         }
         catch { }
     }
 
-    private static Icon CreateBallIcon(int pct)
+    private static DrawingColor ParseHexDrawingColor(string hex, DrawingColor fallback)
     {
+        try
+        {
+            return ColorTranslator.FromHtml(hex);
+        }
+        catch { return fallback; }
+    }
+
+    private static Icon CreateBallIcon(int pct, ThemeDescriptor? theme = null)
+    {
+        theme ??= ThemeManager.Current;
         using var bmp = new Bitmap(32, 32);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(DrawingColor.Transparent);
 
-        DrawingColor fill = pct >= 80 ? DrawingColor.FromArgb(239, 68, 68)
-                          : pct >= 62 ? DrawingColor.FromArgb(245, 158, 11)
-                          : DrawingColor.FromArgb(16, 185, 129);
+        DrawingColor themeAccent = ParseHexDrawingColor(theme.SwatchHex, DrawingColor.FromArgb(16, 185, 129));
+        DrawingColor ringColor = pct >= 85 ? DrawingColor.FromArgb(239, 68, 68)
+                               : pct >= 70 ? DrawingColor.FromArgb(245, 158, 11)
+                               : themeAccent;
 
-        using (var bg = new DrawingSolidBrush(DrawingColor.FromArgb(20, 24, 32)))
-            g.FillEllipse(bg, 1, 1, 30, 30);
+        DrawingColor bgColor = theme.IsLight
+            ? (theme.Id == "Sakura" ? DrawingColor.FromArgb(255, 255, 240, 245) : DrawingColor.FromArgb(255, 241, 245, 249))
+            : DrawingColor.FromArgb(255, 18, 22, 30);
+        DrawingColor textColor = theme.IsLight ? DrawingColor.FromArgb(255, 24, 30, 42) : DrawingColor.White;
 
-        using (var pen = new DrawingPen(fill, 3f))
-            g.DrawEllipse(pen, 3, 3, 26, 26);
+        bool isPixelSquare = string.Equals(theme.Id, "Minecraft", StringComparison.OrdinalIgnoreCase);
+        bool isTechRect = theme.Id is "Cyberpunk" or "Evangelion" or "Hud";
 
-        string text = pct > 0 ? pct.ToString() : "S";
-        using var font = new DrawingFont("Segoe UI", text.Length >= 2 ? 9.5f : 11f, DrawingFontStyle.Bold, GraphicsUnit.Point);
-        using var brush = new DrawingSolidBrush(DrawingColor.White);
+        if (isPixelSquare)
+        {
+            using (var bg = new DrawingSolidBrush(bgColor))
+                g.FillRectangle(bg, 2, 2, 28, 28);
+            using (var pen = new DrawingPen(ringColor, 3f))
+                g.DrawRectangle(pen, 3, 3, 25, 25);
+        }
+        else if (isTechRect)
+        {
+            using var path = new GraphicsPath();
+            int r = 7;
+            path.AddArc(2, 2, r * 2, r * 2, 180, 90);
+            path.AddArc(30 - r * 2, 2, r * 2, r * 2, 270, 90);
+            path.AddArc(30 - r * 2, 30 - r * 2, r * 2, r * 2, 0, 90);
+            path.AddArc(2, 30 - r * 2, r * 2, r * 2, 90, 90);
+            path.CloseFigure();
+            using (var bg = new DrawingSolidBrush(bgColor))
+                g.FillPath(bg, path);
+            using (var pen = new DrawingPen(ringColor, 2.8f))
+                g.DrawPath(pen, path);
+        }
+        else
+        {
+            using (var bg = new DrawingSolidBrush(bgColor))
+                g.FillEllipse(bg, 1, 1, 30, 30);
+            using (var pen = new DrawingPen(ringColor, 3f))
+                g.DrawEllipse(pen, 3, 3, 26, 26);
+        }
+
+        string text = pct > 0 ? pct.ToString() : "P";
+        string fontName = isPixelSquare || isTechRect ? "Consolas" : "Segoe UI";
+        using var font = new DrawingFont(fontName, text.Length >= 2 ? 9.5f : 11f, DrawingFontStyle.Bold, GraphicsUnit.Point);
+        using var brush = new DrawingSolidBrush(textColor);
         var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(text, font, brush, new RectangleF(0, 1, 32, 31), sf);
 
@@ -386,6 +455,7 @@ public partial class App : WpfApplication
 
     public void ExitApp()
     {
+        ThemeManager.ThemeChanged -= OnTrayThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;
         _settings.Save();
         _ballWindow?.ClosePopupAndSelf();

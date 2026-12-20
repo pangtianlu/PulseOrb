@@ -2,7 +2,7 @@
 
 **[English](./CONTRIBUTING.md) | `简体中文`**
 
-感谢你对 **PulseOrb**（`SpeedBall`）的关注！无论是修复 Bug、优化性能、打磨交互细节、完善双语文本，还是设计全新的全融合主题，都非常欢迎你的贡献。
+感谢你对 **PulseOrb**（`SpeedBall`）的关注！无论是修复 Bug、优化性能、打磨交互细节，还是完善双语文本，都非常欢迎你的贡献。
 
 ---
 
@@ -30,8 +30,8 @@ SpeedBall/
 ├── Assets/
 │   └── app.ico                         # 7 档多分辨率定制高清应用图标
 ├── Controls/
-│   ├── NetworkSparklineControl.cs      # 36 秒多风格网速曲线（SmoothArea / CrispLine / SteppedBar）
-│   └── WaterOrbControl.cs              # 4 形态低开销核心球（动态 30–42fps 节流 + 两阶段加速动效）
+│   ├── NetworkSparklineControl.cs      # 36 秒双通道实时网速曲线控件
+│   └── WaterOrbControl.cs              # 低开销硬件加速核心球（动态 30–42fps 节流 + 两阶段加速动效）
 ├── Services/
 │   ├── AppSettings.cs                  # speedball-config.json 持久化、进程白名单与免 UAC 计划任务自启
 │   ├── AutoBoostScheduler.cs           # 高负载（≥82%）连续 3 次确认 + 5 分钟冷却自动释放调度器
@@ -42,7 +42,7 @@ SpeedBall/
 │   ├── SystemMonitorService.cs         # CPU / 内存 / 物理网卡网速 / 进程榜单后台异步采集与图标缓存
 │   └── WindowVisualHelper.cs           # Win11 DWM 沉浸式深色模式、Alt+Tab 隐藏与高分矢量图标辅助
 ├── Themes/
-│   └── ThemeManager.cs                 # 全融合主题注册表与冻结 DynamicResource 动态热切换引擎
+│   └── ThemeManager.cs                 # 主题注册表与冻结 DynamicResource 动态热切换引擎
 ├── App.xaml / App.xaml.cs              # 程序入口、全局 DynamicResource、矢量图标库与动态托盘图标
 ├── BallWindow.xaml / .cs               # 主悬浮窗（3 形态、单击/双击交互、贴边半隐藏、右键菜单、Toast）
 ├── DetailPopupWindow.xaml / .cs        # 四向自适应监控控制台（曲线卡片、内存/网络双榜、行内防误触确认）
@@ -52,53 +52,14 @@ SpeedBall/
 
 ---
 
-## 3. 如何新增一套全融合主题
+## 3. 主题与视觉扩展机制
 
-PulseOrb 的主题体系并非简单换底色，而是将 **色板、渐变、字体族、边框线宽、圆角曲率、核心球绘制形态、网速曲线画法** 统一联动。新增主题只需 4 步：
+PulseOrb 采用与窗口逻辑解耦的冻结 `DynamicResource` 热切换机制管理外观：
 
-### Step 1：注册主题描述 (`Themes/ThemeManager.cs`)
-
-在 `ThemeManager.Presets` 中追加新的 `ThemeDescriptor`：
-
-```csharp
-new ThemeDescriptor
-{
-    Id = "Nord",
-    DisplayName = "北欧雾霭 · Nord",
-    OrbStyle = OrbVisualStyle.MinimalRing, // 可复用现有枚举，或扩展全新枚举实现自定义绘制
-    ChartStyle = SparklineStyle.SmoothArea,
-    IsLight = false
-}
-```
-
-> **如需自定义全新球体形态或曲线风格**：
-> - 在 `Themes/ThemeManager.cs` 扩展 `OrbVisualStyle` 或 `SparklineStyle` 枚举；
-> - 在 `Controls/WaterOrbControl.cs` 的 `OnRender`、`OnAnimTick` 与 `GetStatusColors` 中新增绘制分支；
-> - 在 `Controls/NetworkSparklineControl.cs` 的 `OnRender` 中新增曲线绘制方法。
-
-### Step 2：补齐全部动态资源键 (`Themes/ThemeManager.cs`)
-
-在 `ThemeManager.ApplyTheme(string themeId)` 的 `switch (desc.Id)` 中新增 `case` 分支，使用 `SetBrush` / `SetGradient` / `SetFont` / `SetRadius` / `SetThickness` 设置下列完整资源键（所有画刷自动 `.Freeze()`）：
-
-- **表面层级**：`SurfaceGlass`、`SurfacePanel`、`SurfaceCard`、`SurfaceCardAlt`、`SurfaceHover`、`MenuBg`、`MenuHover`、`OrbCoreBg`、`ToastBg`、`BarTrack`
-- **边框高光**：`BorderPrimary`、`BorderSubtle`、`BorderInnerGlow`、`CapsuleBorderWidth`
-- **文字与语义色**：`TextPrimary`、`TextSecondary`、`TextMuted`、`OrbTextBrush`、`ToastText`、`DownAccent`、`UpAccent`、`BrandAccent`、`BrandAccentSoft`、`ActionDanger`、`ActionDangerBg`
-- **渐变画刷**：`CapsuleBg`、`BoostBtnBg`
-- **字体体系**：`UiFont`、`DisplayFont`、`MonoFont`
-- **圆角曲率**：`CapsuleRadius`、`PanelRadius`、`CardRadius`
-
-### Step 3：同步切换入口与双语文案
-
-1. **`Services/LocalizationService.cs`**：在 `En` 与 `Zh` 词典同步添加 `Menu.Theme.<Id>` 条目。
-2. **`BallWindow.xaml` & `BallWindow.xaml.cs`**：在右键菜单「外观主题」新增 `MenuItem`，在 `SyncMenuChecks()` 同步勾选状态，并在 `ApplyThemeVisuals(ThemeDescriptor theme)` 补充阴影与发光配色。
-3. **`DetailPopupWindow.xaml` & `DetailPopupWindow.xaml.cs`**：在顶栏色点组新增主题按钮（`Tag` 与 `ThemeDescriptor.Id` 一致），同步更新 `UpdateThemeSwatches` 与 `UpdateConcentricRadii`。
-4. **`App.xaml.cs`**：在系统托盘右键「切换外观主题」子菜单同步新增入口与勾选状态。
-
-### Step 4：主题视觉自检清单
-
-- 深/浅桌面壁纸下，核心球数字、网速读数与进程列表在 `100%` / `125%` / `150%` / `200%` DPI 下清晰无裁切；
-- `<62%`（常规）、`62%~79%`（琥珀黄）、`≥80%`（绯红）三段警示色过渡自然；
-- 切换主题后悬浮球、四向自适应面板、36 秒网速曲线与右键菜单无闪烁即时刷新。
+- **`Themes/ThemeManager.cs`**：维护主题元数据（`ThemeDescriptor`），并在 `ApplyTheme(...)` 中统一注入画刷、渐变、字体、边框与圆角资源（静态画刷均通过 `.Freeze()` 冻结以降低渲染开销）。
+- **`Controls/WaterOrbControl.cs`**：依据当前视觉样式（`OrbVisualStyle`）与动态资源驱动核心球绘制、30–42fps 动态节流动画、两阶段加速物理反馈，以及 `<62%` / `62%–79%` / `≥80%` 三段负载警示色过渡。
+- **`Controls/NetworkSparklineControl.cs`**：按当前 `SparklineStyle` 与主题强调色绘制 36 秒实时网速曲线。
+- **入口与本地化联动**：如需扩展新预设，只需在 `Services/LocalizationService.cs` 同步双语键（`Menu.Theme.*`），并在 `BallWindow`、`DetailPopupWindow` 与 `App.xaml.cs` 中挂载切换项。
 
 ---
 
@@ -129,15 +90,15 @@ PulseOrb 内置零依赖运行时本地化引擎（静态类 `L`）：
 ### 提交 Issue
 
 - **Bug 反馈**：请附带 Windows 版本号（如 Windows 11 24H2）、显示器数量与 DPI 缩放比例、是否以管理员运行、当前主题/语言/形态及复现步骤。
-- **功能建议 / 主题提案**：欢迎描述具体使用场景，涉及视觉改动可附配色 hex 或示意图。
+- **功能建议**：欢迎描述具体使用场景、预期效果及参考示意图。
 
 ### 提交 Pull Request
 
-1. Fork 本仓库，并从 `main` 拉取语义化分支（如 `feat/theme-nord`、`fix/etw-session-cleanup`）。
-2. 提交信息建议遵循 [Conventional Commits](https://www.conventionalcommits.org/)（如 `feat: add Nord holistic theme`、`fix: prevent edge dock flicker on mixed-DPI monitors`）。
+1. Fork 本仓库，并从 `main` 拉取语义化分支（如 `feat/custom-boost-threshold`、`fix/etw-session-cleanup`）。
+2. 提交信息建议遵循 [Conventional Commits](https://www.conventionalcommits.org/)（如 `feat: add customizable high-load threshold`、`fix: prevent edge dock flicker on mixed-DPI monitors`）。
 3. 发起 PR 前，请确认本地 `Release` 单文件发布通过，并实机验证：
    - 单击展开四向自适应监控控制台（多屏兼容、不遮挡任务栏）；
    - 双击释放内存（两阶段流光扫弧、14 颗微光粒子、弹簧回落、数字滚动与方向自适应 Toast）；
    - 右键菜单 / 托盘菜单零重启热切换 `English` ↔ `简体中文`；
    - 贴边半隐藏、防误触行内结束进程，以及普通用户与管理员模式下 ETW 降级/提权表现。
-4. 在 PR 描述中简要说明改动动机与验证结果；涉及 UI 或主题变化请附修改前后实机截图。
+4. 在 PR 描述中简要说明改动动机与验证结果；涉及 UI 变化请附修改前后实机截图。

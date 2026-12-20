@@ -19,29 +19,80 @@
         Height="468">
 
     <Window.Resources>
-        <!-- 9px 主题色点按钮 -->
-        <Style x:Key="ThemeDotBtn" TargetType="Button">
-            <Setter Property="Width" Value="15"/>
-            <Setter Property="Height" Value="15"/>
+        <!-- 主题画廊小卡片动态圆角（随主题 CardRadius 同心缩放） -->
+        <CornerRadius x:Key="ThemeTileRadius">8</CornerRadius>
+
+        <!-- 26×26 圆形主题画廊双色光环幽灵按钮 -->
+        <Style x:Key="ThemeGalleryOrbBtn" TargetType="Button">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
             <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid x:Name="dotGrid" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-                            <Grid.RenderTransform>
+                        <Border x:Name="orbBtnBd"
+                                Width="26"
+                                Height="26"
+                                CornerRadius="13"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
                                 <ScaleTransform ScaleX="1" ScaleY="1"/>
-                            </Grid.RenderTransform>
+                            </Border.RenderTransform>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Grid>
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="dotGrid" Property="RenderTransform">
+                                <Setter TargetName="orbBtnBd" Property="Background" Value="{DynamicResource MenuHover}"/>
+                                <Setter TargetName="orbBtnBd" Property="RenderTransform">
                                     <Setter.Value>
-                                        <ScaleTransform ScaleX="1.15" ScaleY="1.15"/>
+                                        <ScaleTransform ScaleX="1.06" ScaleY="1.06"/>
                                     </Setter.Value>
                                 </Setter>
                             </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="orbBtnBd" Property="Opacity" Value="0.82"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 主题画廊 14 套精致小卡片按钮 -->
+        <Style x:Key="ThemeGalleryCardBtn" TargetType="Button">
+            <Setter Property="Margin" Value="3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="cardBd"
+                                CornerRadius="{DynamicResource ThemeTileRadius}"
+                                Background="{DynamicResource SurfaceCardAlt}"
+                                BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1"
+                                Padding="8,6.5">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="cardBd" Property="Background" Value="{DynamicResource SurfaceHover}"/>
+                                <Setter TargetName="cardBd" Property="BorderBrush" Value="{DynamicResource BorderPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="cardBd" Property="Opacity" Value="0.84"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected, Mode=OneWay}" Value="True">
+                                <Setter TargetName="cardBd" Property="Background" Value="{DynamicResource BrandAccentSoft}"/>
+                                <Setter TargetName="cardBd" Property="BorderBrush" Value="{DynamicResource BrandAccent}"/>
+                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -180,10 +231,10 @@
             CornerRadius="{DynamicResource PanelRadius}"
             Background="{DynamicResource SurfacePanel}"
             BorderBrush="{DynamicResource BorderPrimary}"
-            BorderThickness="1"
+            BorderThickness="{DynamicResource PanelBorderThickness}"
             RenderTransformOrigin="0.5,0">
         <Border.Effect>
-            <DropShadowEffect x:Name="PanelShadow" Color="Black" BlurRadius="18" ShadowDepth="3" Opacity="0.38"/>
+            <DropShadowEffect x:Name="PanelShadow" Color="Black" BlurRadius="19" ShadowDepth="3" Direction="315" Opacity="0.42"/>
         </Border.Effect>
         <Border.RenderTransform>
             <TransformGroup>
@@ -196,7 +247,14 @@
             <Border CornerRadius="{DynamicResource PanelRadius}"
                     BorderBrush="{DynamicResource BorderInnerGlow}"
                     BorderThickness="0,1,0,0"
-                    Opacity="0.26"
+                    Opacity="0.24"
+                    IsHitTestVisible="False"/>
+
+            <!-- 卡片顶缘 1.5px 主题强调微光装饰顶边 -->
+            <Border CornerRadius="{DynamicResource PanelRadius}"
+                    BorderBrush="{DynamicResource BoostBtnBg}"
+                    BorderThickness="0,1.5,0,0"
+                    Opacity="0.65"
                     IsHitTestVisible="False"/>
 
             <Grid Margin="13,11,13,10">
@@ -209,7 +267,7 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 1. 极简数据优先 Header：内存核心读数 + 4 色点主题 + 图钉 + 释放按钮 -->
+                <!-- 1. 极简数据优先 Header：内存核心读数 + 主题双色光环按钮 + 图钉 + 主题道具释放按钮 -->
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -219,47 +277,46 @@
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Ellipse x:Name="MemStatusDot" Width="7" Height="7" Fill="{DynamicResource BrandAccent}" Margin="0,1,6.5,0" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="TxtMemPct" Text="RAM 0%" Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource DisplayFont}" FontSize="15.5" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TxtMemPct" Text="RAM 0%" Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource DisplayFont}" FontSize="15.5" FontWeight="{DynamicResource OrbNumWeight}"/>
                         </StackPanel>
                         <TextBlock x:Name="TxtSubStats" Text="0.0 / 0.0 GB  ·  CPU 0.0%" Foreground="{DynamicResource TextSecondary}" FontFamily="{DynamicResource MonoFont}" FontSize="10.5" TextTrimming="CharacterEllipsis" Margin="0,2.5,0,0"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- 4 枚 9px 主题色点 -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3.5,0">
-                            <Button x:Name="BtnThemeObsidian" Tag="Obsidian" ToolTip="Obsidian" Style="{StaticResource ThemeDotBtn}" Click="BtnThemeSwatch_Click">
-                                <Grid>
-                                    <Border x:Name="RingObsidian" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
-                                    <Ellipse Width="9" Height="9" Fill="#FF10B981" Stroke="#40FFFFFF" StrokeThickness="0.7"/>
-                                </Grid>
-                            </Button>
-                            <Button x:Name="BtnThemeFrost" Tag="Frost" ToolTip="Frost" Style="{StaticResource ThemeDotBtn}" Margin="1,0,0,0" Click="BtnThemeSwatch_Click">
-                                <Grid>
-                                    <Border x:Name="RingFrost" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
-                                    <Ellipse Width="9" Height="9" Fill="#FFF1F5F9" Stroke="#8064748B" StrokeThickness="0.9"/>
-                                </Grid>
-                            </Button>
-                            <Button x:Name="BtnThemeHud" Tag="Hud" ToolTip="Cyber HUD" Style="{StaticResource ThemeDotBtn}" Margin="1,0,0,0" Click="BtnThemeSwatch_Click">
-                                <Grid>
-                                    <Border x:Name="RingHud" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
-                                    <Ellipse Width="9" Height="9" Fill="#FF22D3EE" Stroke="#40FFFFFF" StrokeThickness="0.7"/>
-                                </Grid>
-                            </Button>
-                            <Button x:Name="BtnThemeAurora" Tag="Aurora" ToolTip="Aurora" Style="{StaticResource ThemeDotBtn}" Margin="1,0,0,0" Click="BtnThemeSwatch_Click">
-                                <Grid>
-                                    <Border x:Name="RingAurora" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
-                                    <Ellipse Width="9" Height="9" Fill="#FFA855F7" Stroke="#40FFFFFF" StrokeThickness="0.7"/>
-                                </Grid>
-                            </Button>
-                        </StackPanel>
+                        <!-- 优雅的主题双色光环图标按钮（26×26 圆形幽灵按钮 + 14px 双色渐变预览球 + 极细外描边） -->
+                        <Button x:Name="BtnThemeGallery"
+                                Style="{StaticResource ThemeGalleryOrbBtn}"
+                                ToolTip="Themes"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"
+                                Click="BtnThemeGallery_Click">
+                            <Grid Width="19" Height="19">
+                                <Ellipse x:Name="ActiveThemeHaloRing"
+                                         Width="19" Height="19"
+                                         Stroke="{DynamicResource BorderPrimary}"
+                                         StrokeThickness="0.9"
+                                         Fill="Transparent"/>
+                                <Ellipse x:Name="ActiveThemeSwatchOrb"
+                                         Width="14" Height="14"
+                                         Stroke="#48FFFFFF"
+                                         StrokeThickness="0.8">
+                                    <Ellipse.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#FF10B981" Offset="0"/>
+                                            <GradientStop Color="#FF38BDF8" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                            </Grid>
+                        </Button>
 
-                        <Button x:Name="BtnPin" Width="23" Height="23" ToolTip="Pin panel open" Style="{StaticResource IconCircleBtn}" Margin="0,0,4,0" Click="BtnPin_Click">
+                        <Button x:Name="BtnPin" Width="23" Height="23" ToolTip="Pin panel open" Style="{StaticResource IconCircleBtn}" Margin="0,0,4,0" VerticalAlignment="Center" Click="BtnPin_Click">
                             <Path x:Name="PinIcon" Data="{StaticResource IconPin}" Fill="{DynamicResource TextSecondary}" Width="11" Height="11" Stretch="Uniform"/>
                         </Button>
 
-                        <Button x:Name="BtnBoostNow" Style="{StaticResource BoostPillBtn}" Click="BtnBoostNow_Click">
+                        <Button x:Name="BtnBoostNow" Style="{StaticResource BoostPillBtn}" VerticalAlignment="Center" Click="BtnBoostNow_Click">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path x:Name="BoostBtnIcon" Data="{StaticResource IconRocket}" Fill="White" Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0"/>
+                                <Path x:Name="BoostBtnIcon" Data="{DynamicResource CurrentBoostIcon}" Fill="White" Width="11.5" Height="11.5" Stretch="Uniform" Margin="0,0,4.5,0"/>
                                 <TextBlock x:Name="TxtBoostBtnLabel" Text="Free" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -286,7 +343,7 @@
                                     <Ellipse Width="5" Height="5" Fill="{DynamicResource DownAccent}" Margin="0,0,4.5,0"/>
                                     <TextBlock x:Name="TxtLabelDown" Text="Download" Foreground="{DynamicResource TextSecondary}" FontSize="10.5"/>
                                 </StackPanel>
-                                <TextBlock x:Name="TxtPanelDown" Text="0 B/s" Foreground="{DynamicResource DownAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="13.2" FontWeight="Bold" Margin="0,1.5,0,0"/>
+                                <TextBlock x:Name="TxtPanelDown" Text="0 B/s" Foreground="{DynamicResource DownAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="13.2" FontWeight="{DynamicResource SpeedNumWeight}" Margin="0,1.5,0,0"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1">
@@ -294,7 +351,7 @@
                                     <Ellipse Width="5" Height="5" Fill="{DynamicResource UpAccent}" Margin="0,0,4.5,0"/>
                                     <TextBlock x:Name="TxtLabelUp" Text="Upload" Foreground="{DynamicResource TextSecondary}" FontSize="10.5"/>
                                 </StackPanel>
-                                <TextBlock x:Name="TxtPanelUp" Text="0 B/s" Foreground="{DynamicResource UpAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="13.2" FontWeight="Bold" Margin="0,1.5,0,0"/>
+                                <TextBlock x:Name="TxtPanelUp" Text="0 B/s" Foreground="{DynamicResource UpAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="13.2" FontWeight="{DynamicResource SpeedNumWeight}" Margin="0,1.5,0,0"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="98">
@@ -405,7 +462,7 @@
 
                                                     <!-- 右对齐等宽读数 -->
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="4,0,0,0">
-                                                        <TextBlock x:Name="TxtPrimaryMetric" Text="{Binding PrimaryMetric, Mode=OneWay}" Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                                        <TextBlock x:Name="TxtPrimaryMetric" Text="{Binding PrimaryMetric, Mode=OneWay}" Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource MonoFont}" FontSize="11.5" FontWeight="{DynamicResource SpeedNumWeight}" HorizontalAlignment="Right"/>
                                                         <TextBlock x:Name="TxtSecondaryMetric" Text="{Binding SecondaryMetric, Mode=OneWay}" Foreground="{DynamicResource UpAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="9.8" HorizontalAlignment="Right" Margin="0,1,0,0" Visibility="{Binding SecondaryMetricVisibility, Mode=OneWay}"/>
                                                     </StackPanel>
 
@@ -525,6 +582,176 @@
                         </Path>
                     </Button>
                 </Grid>
+            </Grid>
+
+            <!-- 14 主题画廊圆角磨砂浮层抽屉（盖在面板内容上方，点击空白或按 Esc 收起） -->
+            <Grid x:Name="ThemeGalleryOverlay"
+                  Visibility="Collapsed"
+                  Panel.ZIndex="20">
+                <!-- 半透明点击关闭遮罩（顶部 Header 保持清晰透亮，切换时可实时看到释放按钮专属道具图标与边框同步变身） -->
+                <Border x:Name="ThemeGalleryBackdrop"
+                        CornerRadius="{DynamicResource PanelRadius}"
+                        MouseLeftButtonDown="ThemeGalleryBackdrop_MouseLeftButtonDown">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#06000000" Offset="0"/>
+                            <GradientStop Color="#06000000" Offset="0.112"/>
+                            <GradientStop Color="#8005080F" Offset="0.125"/>
+                            <GradientStop Color="#9605080F" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <!-- 磨砂浮层抽屉本体 -->
+                <Border x:Name="ThemeGalleryCard"
+                        VerticalAlignment="Top"
+                        Margin="9,53,9,10"
+                        CornerRadius="{DynamicResource CardRadius}"
+                        Background="{DynamicResource MenuBg}"
+                        BorderBrush="{DynamicResource BorderPrimary}"
+                        BorderThickness="{DynamicResource PanelBorderThickness}"
+                        RenderTransformOrigin="0.5,0">
+                    <Border.Effect>
+                        <DropShadowEffect x:Name="ThemeGalleryShadow" Color="Black" BlurRadius="20" ShadowDepth="6" Direction="315" Opacity="0.46"/>
+                    </Border.Effect>
+                    <Border.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="ThemeGalleryScale" ScaleX="1" ScaleY="1"/>
+                            <TranslateTransform x:Name="ThemeGallerySlide" Y="0"/>
+                        </TransformGroup>
+                    </Border.RenderTransform>
+
+                    <Grid>
+                        <Border CornerRadius="{DynamicResource CardRadius}"
+                                BorderBrush="{DynamicResource BorderInnerGlow}"
+                                BorderThickness="0,1,0,0"
+                                Opacity="0.28"
+                                IsHitTestVisible="False"/>
+
+                        <Border CornerRadius="{DynamicResource CardRadius}"
+                                BorderBrush="{DynamicResource BoostBtnBg}"
+                                BorderThickness="0,1.5,0,0"
+                                Opacity="0.58"
+                                IsHitTestVisible="False"/>
+
+                        <Grid Margin="10,9,10,9">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 抽屉标题栏 + 关闭 × -->
+                            <Grid Grid.Row="0" Margin="2,0,0,7">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource BrandAccent}" Margin="0,0,6.5,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtThemeGalleryTitle"
+                                               Text="Themes"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontFamily="{DynamicResource DisplayFont}"
+                                               FontSize="12.2"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                    <Border CornerRadius="6"
+                                            Background="{DynamicResource SurfaceCardAlt}"
+                                            BorderBrush="{DynamicResource BorderSubtle}"
+                                            BorderThickness="1"
+                                            Padding="5,0.5"
+                                            Margin="6.5,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtThemeGalleryCount"
+                                                   Text="14"
+                                                   Foreground="{DynamicResource TextMuted}"
+                                                   FontFamily="{DynamicResource MonoFont}"
+                                                   FontSize="9.8"
+                                                   FontWeight="SemiBold"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <Button x:Name="BtnCloseThemeGallery"
+                                        Grid.Column="1"
+                                        Style="{StaticResource RowGhostBtn}"
+                                        Click="BtnCloseThemeGallery_Click">
+                                    <Path Data="{StaticResource IconCloseX}"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}, Mode=OneWay}"
+                                          StrokeThickness="1.65"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          Width="9" Height="9"
+                                          Stretch="Uniform"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- 14 套主题 2 列 UniformGrid（包裹 ScrollViewer 防溢出） -->
+                            <ScrollViewer Grid.Row="1"
+                                          MaxHeight="306"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          PanningMode="VerticalOnly">
+                                <ItemsControl x:Name="ThemeGalleryItemsControl" VerticalAlignment="Top">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button x:Name="ThemeCardBtn"
+                                                    Tag="{Binding Id, Mode=OneWay}"
+                                                    ToolTip="{Binding DisplayName, Mode=OneWay}"
+                                                    Style="{StaticResource ThemeGalleryCardBtn}"
+                                                    Click="BtnThemeCard_Click">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Ellipse Grid.Column="0"
+                                                             Width="12" Height="12"
+                                                             Fill="{Binding SwatchBrush, Mode=OneWay}"
+                                                             Stroke="{Binding SwatchStrokeBrush, Mode=OneWay}"
+                                                             StrokeThickness="0.85"
+                                                             VerticalAlignment="Center"
+                                                             Margin="0,0,7,0"/>
+
+                                                    <TextBlock x:Name="ThemeCardName"
+                                                               Grid.Column="1"
+                                                               Text="{Binding DisplayName, Mode=OneWay}"
+                                                               Foreground="{DynamicResource TextPrimary}"
+                                                               FontSize="11.1"
+                                                               FontWeight="Medium"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"/>
+
+                                                    <Ellipse x:Name="ActiveThemeDot"
+                                                             Grid.Column="2"
+                                                             Width="5" Height="5"
+                                                             Fill="{DynamicResource BrandAccent}"
+                                                             Margin="5,0,0,0"
+                                                             VerticalAlignment="Center"
+                                                             Visibility="Collapsed"/>
+                                                </Grid>
+                                            </Button>
+
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected, Mode=OneWay}" Value="True">
+                                                    <Setter TargetName="ThemeCardName" Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter TargetName="ActiveThemeDot" Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Border>
             </Grid>
         </Grid>
     </Border>

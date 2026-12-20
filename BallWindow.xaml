@@ -56,12 +56,7 @@
                         <MenuItem x:Name="MenuModeOrb" Header="独立圆球" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuModeOrb_Click"/>
                         <MenuItem x:Name="MenuModePill" Header="极简条" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuModePill_Click"/>
                     </MenuItem>
-                    <MenuItem x:Name="MenuThemeRoot" Header="主题" Style="{StaticResource ModernMenuItem}">
-                        <MenuItem x:Name="MenuThemeObsidian" Header="黑曜石" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeObsidian_Click"/>
-                        <MenuItem x:Name="MenuThemeFrost" Header="冰川白" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeFrost_Click"/>
-                        <MenuItem x:Name="MenuThemeHud" Header="仪表盘" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeHud_Click"/>
-                        <MenuItem x:Name="MenuThemeAurora" Header="极光" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeAurora_Click"/>
-                    </MenuItem>
+                    <MenuItem x:Name="MenuThemeRoot" Header="主题" Style="{StaticResource ModernMenuItem}"/>
                     <MenuItem x:Name="MenuLangRoot" Header="语言 / Language" Style="{StaticResource ModernMenuItem}">
                         <MenuItem x:Name="MenuLangAuto" Header="跟随系统" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuLangAuto_Click"/>
                         <MenuItem x:Name="MenuLangEn" Header="English" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuLangEn_Click"/>
@@ -71,6 +66,7 @@
                     <MenuItem x:Name="MenuTopMost" Header="始终置顶" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuTopMost_Click"/>
                     <MenuItem x:Name="MenuEdgeDock" Header="贴边隐藏" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuEdgeDock_Click"/>
                     <MenuItem x:Name="MenuLockPos" Header="锁定位置" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuLockPos_Click"/>
+                    <MenuItem x:Name="MenuSoundFx" Header="主题音效" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuSoundFx_Click"/>
                     <MenuItem x:Name="MenuAutoBoost" Header="高负载自动释放 (≥82%)" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuAutoBoost_Click"/>
                     <MenuItem x:Name="MenuAutoStart" Header="开机启动" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuAutoStart_Click"/>
                     <MenuItem x:Name="MenuRestartAdmin" Header="管理员模式" Style="{StaticResource ModernMenuItem}" Click="MenuRestartAdmin_Click"/>
@@ -114,7 +110,7 @@
                                            Text="35"
                                            Foreground="{DynamicResource OrbTextBrush}"
                                            FontSize="14"
-                                           FontWeight="Bold"
+                                           FontWeight="{DynamicResource OrbNumWeight}"
                                            FontFamily="{DynamicResource DisplayFont}"/>
                                 <TextBlock x:Name="TxtMemPct"
                                            Text="%"
@@ -128,9 +124,9 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- 矢量小火箭加速升空动效（缩放 + 淡入 + 加速升空） -->
+                        <!-- 主题专属加速道具动效（缩放 + 旋转挥动/飘旋 + 加速升空） -->
                         <Path x:Name="RocketSvg"
-                              Data="{StaticResource IconRocket}"
+                              Data="{DynamicResource CurrentBoostIcon}"
                               Fill="{DynamicResource OrbTextBrush}"
                               Width="18" Height="18"
                               Stretch="Uniform"
@@ -145,6 +141,7 @@
                             <Path.RenderTransform>
                                 <TransformGroup>
                                     <ScaleTransform x:Name="RocketScale" ScaleX="0.55" ScaleY="0.55"/>
+                                    <RotateTransform x:Name="RocketRotate" Angle="0"/>
                                     <TranslateTransform x:Name="RocketTransform" Y="12"/>
                                 </TransformGroup>
                             </Path.RenderTransform>
@@ -189,7 +186,7 @@
                                            Text="0B/s"
                                            Foreground="{DynamicResource TextPrimary}"
                                            FontSize="12"
-                                           FontWeight="SemiBold"
+                                           FontWeight="{DynamicResource SpeedNumWeight}"
                                            FontFamily="{DynamicResource MonoFont}"
                                            MinWidth="54"/>
                             </StackPanel>
@@ -216,6 +213,77 @@
                         </Grid>
                     </Border>
                 </StackPanel>
+
+                <!-- 主题专属贴边半隐藏微光与创意手柄覆盖层（仅贴边缩进时淡入，展开瞬间淡出） -->
+                <Grid x:Name="EdgeDockOverlay"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Stretch"
+                      Width="26"
+                      Margin="2,2,0,2"
+                      Opacity="0"
+                      Visibility="Collapsed"
+                      IsHitTestVisible="False">
+                    <Border x:Name="EdgeDockGlowRim"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Width="2.5"
+                            Height="18"
+                            CornerRadius="1.5"
+                            Margin="1,0,0,0"
+                            Visibility="Collapsed"/>
+
+                    <StackPanel x:Name="EdgeDockBarsPanel"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                        <Border x:Name="EdgeDockPrimaryBar"
+                                Width="4"
+                                Height="22"
+                                CornerRadius="2"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                            <Border x:Name="EdgeDockCoreBar"
+                                    Width="1.6"
+                                    Height="19"
+                                    CornerRadius="1"
+                                    Background="White"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed"/>
+                        </Border>
+                        <Border x:Name="EdgeDockSecondaryBar"
+                                Width="2.5"
+                                Height="20"
+                                CornerRadius="1"
+                                Margin="3,0,0,0"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="EdgeDockIconPanel"
+                                Orientation="Vertical"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                        <Path x:Name="EdgeDockIcon"
+                              Width="13"
+                              Height="13"
+                              Stretch="Uniform"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Visibility="Collapsed"/>
+                        <Border x:Name="EdgeDockAccentDot"
+                                Width="5"
+                                Height="5"
+                                CornerRadius="2.5"
+                                Margin="0,3,0,0"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed"/>
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Border>
 

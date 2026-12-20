@@ -13,6 +13,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using SpeedBall.Services;
 using SpeedBall.Themes;
+using WpfApplication = System.Windows.Application;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfBrushes = System.Windows.Media.Brushes;
 using WpfButton = System.Windows.Controls.Button;
@@ -182,6 +183,61 @@ public sealed class ProcessRowVm : INotifyPropertyChanged
     }
 }
 
+public sealed class ThemeOptionVm : INotifyPropertyChanged
+{
+    private string _id = "";
+    private string _displayName = "";
+    private WpfBrush _swatchBrush = WpfBrushes.MediumSeaGreen;
+    private WpfBrush _swatchStrokeBrush = WpfBrushes.Transparent;
+    private bool _isSelected;
+    private bool _isLight;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Id
+    {
+        get => _id;
+        set => SetField(ref _id, value);
+    }
+
+    public string DisplayName
+    {
+        get => _displayName;
+        set => SetField(ref _displayName, value);
+    }
+
+    public WpfBrush SwatchBrush
+    {
+        get => _swatchBrush;
+        set => SetField(ref _swatchBrush, value);
+    }
+
+    public WpfBrush SwatchStrokeBrush
+    {
+        get => _swatchStrokeBrush;
+        set => SetField(ref _swatchStrokeBrush, value);
+    }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetField(ref _isSelected, value);
+    }
+
+    public bool IsLight
+    {
+        get => _isLight;
+        set => SetField(ref _isLight, value);
+    }
+
+    private void SetField<T>(ref T field, T value, [CallerMemberName] string? propName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propName));
+    }
+}
+
 public partial class DetailPopupWindow : Window
 {
     private const double ShadowMargin = 10.0;
@@ -192,6 +248,16 @@ public partial class DetailPopupWindow : Window
     private static readonly SolidColorBrush MemWarnBrush = CreateFrozenBrush(245, 158, 11);
     private static readonly SolidColorBrush MemDangerBrush = CreateFrozenBrush(239, 68, 68);
     private static readonly SolidColorBrush BoostDoneBrush = CreateFrozenBrush(16, 185, 129);
+    private static readonly SolidColorBrush LightSwatchStrokeBrush = CreateFrozenBrush(118, 100, 116, 139);
+    private static readonly SolidColorBrush DarkSwatchStrokeBrush = CreateFrozenBrush(76, 255, 255, 255);
+    private static readonly LinearGradientBrush DarkGalleryScrimBrush = CreateGalleryScrimBrush(
+        WpfColor.FromArgb(6, 0, 0, 0),
+        WpfColor.FromArgb(128, 5, 8, 15),
+        WpfColor.FromArgb(152, 5, 8, 15));
+    private static readonly LinearGradientBrush LightGalleryScrimBrush = CreateGalleryScrimBrush(
+        WpfColor.FromArgb(4, 0, 0, 0),
+        WpfColor.FromArgb(68, 15, 23, 42),
+        WpfColor.FromArgb(90, 15, 23, 42));
 
     private readonly AppSettings _settings;
     private readonly SystemMonitorService _monitor;
@@ -201,12 +267,16 @@ public partial class DetailPopupWindow : Window
     private readonly Action<string> _onSwitchTheme;
 
     private readonly ObservableCollection<ProcessRowVm> _rows = new();
+    private readonly ObservableCollection<ThemeOptionVm> _themeOptions = new();
     private readonly DispatcherTimer _procTimer;
     private readonly DispatcherTimer _armedResetTimer;
 
     private bool _showNetTab;
     private bool _hasLoadedOnce;
     private bool _isClosed;
+    private bool _isThemeGalleryOpen;
+    private int _themeGalleryAnimVersion;
+    private string _activeThemeId = "Obsidian";
     private List<ProcessItemModel> _topMem = new();
     private List<ProcessItemModel> _topNet = new();
 
@@ -241,6 +311,8 @@ public partial class DetailPopupWindow : Window
         _onSwitchTheme = onSwitchTheme;
 
         ProcItemsControl.ItemsSource = _rows;
+        ThemeGalleryItemsControl.ItemsSource = _themeOptions;
+        BuildThemeOptions();
 
         Loaded += DetailPopupWindow_Loaded;
         Closed += DetailPopupWindow_Closed;
@@ -268,6 +340,7 @@ public partial class DetailPopupWindow : Window
             {
                 _procTimer.Stop();
                 DisarmKill();
+                CloseThemeGallery(immediate: true);
             }
         };
 
@@ -281,6 +354,113 @@ public partial class DetailPopupWindow : Window
         var brush = new SolidColorBrush(WpfColor.FromRgb(r, g, b));
         brush.Freeze();
         return brush;
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(WpfColor.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static LinearGradientBrush CreateGalleryScrimBrush(WpfColor headerClear, WpfColor bodyTop, WpfColor bodyBottom)
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new WpfPoint(0, 0),
+            EndPoint = new WpfPoint(0, 1)
+        };
+        brush.GradientStops.Add(new GradientStop(headerClear, 0.0));
+        brush.GradientStops.Add(new GradientStop(headerClear, 0.112));
+        brush.GradientStops.Add(new GradientStop(bodyTop, 0.125));
+        brush.GradientStops.Add(new GradientStop(bodyBottom, 1.0));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static WpfColor ParseColorOrFallback(string? hex, WpfColor fallback)
+    {
+        if (string.IsNullOrWhiteSpace(hex)) return fallback;
+        try
+        {
+            if (WpfColorConverter.ConvertFromString(hex) is WpfColor c)
+                return c;
+        }
+        catch { }
+        return fallback;
+    }
+
+    private static WpfColor BlendColor(WpfColor a, WpfColor b, double t)
+    {
+        t = Math.Clamp(t, 0.0, 1.0);
+        byte r = (byte)Math.Round(a.R + (b.R - a.R) * t);
+        byte g = (byte)Math.Round(a.G + (b.G - a.G) * t);
+        byte bl = (byte)Math.Round(a.B + (b.B - a.B) * t);
+        return WpfColor.FromRgb(r, g, bl);
+    }
+
+    private static WpfBrush CreateDualToneSwatchBrush(string? primaryHex, string? secondaryHex)
+    {
+        var c1 = ParseColorOrFallback(primaryHex, WpfColor.FromRgb(16, 185, 129));
+        var c2 = string.IsNullOrWhiteSpace(secondaryHex)
+            ? c1
+            : ParseColorOrFallback(secondaryHex, c1);
+
+        var brush = new LinearGradientBrush(c1, c2, new WpfPoint(0, 0), new WpfPoint(1, 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static string GetLocalizedThemeName(ThemeDescriptor preset)
+    {
+        string key = $"Menu.Theme.{preset.Id}";
+        string localized = L.Get(key);
+        if (!string.IsNullOrWhiteSpace(localized) && !string.Equals(localized, key, StringComparison.Ordinal))
+            return localized;
+        return !string.IsNullOrWhiteSpace(preset.DisplayName) ? preset.DisplayName : preset.Id;
+    }
+
+    private void BuildThemeOptions()
+    {
+        _themeOptions.Clear();
+        foreach (var preset in ThemeManager.Presets)
+        {
+            _themeOptions.Add(new ThemeOptionVm
+            {
+                Id = preset.Id,
+                DisplayName = GetLocalizedThemeName(preset),
+                SwatchBrush = CreateDualToneSwatchBrush(preset.SwatchHex, preset.SwatchSecondaryHex),
+                SwatchStrokeBrush = preset.IsLight ? LightSwatchStrokeBrush : DarkSwatchStrokeBrush,
+                IsLight = preset.IsLight,
+                IsSelected = string.Equals(preset.Id, _activeThemeId, StringComparison.OrdinalIgnoreCase)
+            });
+        }
+        TxtThemeGalleryCount.Text = _themeOptions.Count.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void RefreshThemeOptionsLocalization()
+    {
+        BtnThemeGallery.ToolTip = L.Get("Popup.ThemesTip");
+        TxtThemeGalleryTitle.Text = L.Get("Popup.ThemesTitle");
+
+        var presets = ThemeManager.Presets;
+        if (_themeOptions.Count != presets.Count)
+        {
+            BuildThemeOptions();
+            return;
+        }
+
+        for (int i = 0; i < presets.Count; i++)
+        {
+            var preset = presets[i];
+            var vm = _themeOptions[i];
+            if (!string.Equals(vm.Id, preset.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                BuildThemeOptions();
+                return;
+            }
+            vm.DisplayName = GetLocalizedThemeName(preset);
+        }
     }
 
     private void DetailPopupWindow_Loaded(object sender, RoutedEventArgs e)
@@ -341,10 +521,7 @@ public partial class DetailPopupWindow : Window
         {
             Title = L.Get("Menu.Details");
 
-            BtnThemeObsidian.ToolTip = L.Get("Popup.ThemeTip.Obsidian");
-            BtnThemeFrost.ToolTip = L.Get("Popup.ThemeTip.Frost");
-            BtnThemeHud.ToolTip = L.Get("Popup.ThemeTip.Hud");
-            BtnThemeAurora.ToolTip = L.Get("Popup.ThemeTip.Aurora");
+            RefreshThemeOptionsLocalization();
             UpdatePinVisual();
             if (BtnBoostNow.IsEnabled)
                 TxtBoostBtnLabel.Text = L.Get("Popup.BoostBtn");
@@ -408,6 +585,13 @@ public partial class DetailPopupWindow : Window
     private void DetailPopupWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
+
+        if (_isThemeGalleryOpen || ThemeGalleryOverlay.Visibility == Visibility.Visible)
+        {
+            CloseThemeGallery();
+            e.Handled = true;
+            return;
+        }
 
         if (_armedKillProcessName != null)
         {
@@ -854,81 +1038,239 @@ public partial class DetailPopupWindow : Window
         if (_isClosed) return;
         try
         {
-            string normalized = NormalizeThemeId(themeId);
-            UpdateThemeSwatches(normalized);
+            var preset = FindPreset(themeId);
+            UpdateThemeGallerySelection(preset);
+            UpdateThemeGalleryBackdropVisual(preset.IsLight);
             UpdateTabVisuals();
             UpdatePinVisual();
-            UpdateConcentricRadii(normalized);
-            UpdatePanelShadow(normalized);
+            UpdateConcentricRadii(preset.Id);
+            UpdatePanelShadow(preset);
             UpdateMemStatusDot(_lastMemPct);
             NetSparkline.InvalidateVisual();
         }
         catch { }
     }
 
-    private static string NormalizeThemeId(string? themeId)
+    private static ThemeDescriptor FindPreset(string? themeId)
     {
-        if (string.IsNullOrWhiteSpace(themeId)) return ThemeManager.Current.Id;
-        foreach (var preset in ThemeManager.Presets)
+        if (!string.IsNullOrWhiteSpace(themeId))
         {
-            if (string.Equals(preset.Id, themeId, StringComparison.OrdinalIgnoreCase))
-                return preset.Id;
+            foreach (var preset in ThemeManager.Presets)
+            {
+                if (string.Equals(preset.Id, themeId, StringComparison.OrdinalIgnoreCase))
+                    return preset;
+            }
         }
-        return ThemeManager.Current.Id;
+        return ThemeManager.Current ?? ThemeManager.Presets[0];
     }
 
-    private void UpdatePanelShadow(string activeId)
+    private void UpdatePanelShadow(ThemeDescriptor preset)
     {
-        bool isLight = string.Equals(activeId, "Frost", StringComparison.OrdinalIgnoreCase);
-        if (isLight)
+        if (string.Equals(preset.Id, "Minecraft", StringComparison.OrdinalIgnoreCase))
         {
-            PanelShadow.Color = WpfColor.FromRgb(15, 23, 42);
+            // Minecraft 像素主题：硬朗零模糊方块投影
+            var pixelShadow = WpfColor.FromRgb(10, 14, 10);
+            PanelShadow.Color = pixelShadow;
+            PanelShadow.BlurRadius = 0;
+            PanelShadow.ShadowDepth = 4;
+            PanelShadow.Direction = 315;
+            PanelShadow.Opacity = 0.72;
+
+            ThemeGalleryShadow.Color = pixelShadow;
+            ThemeGalleryShadow.BlurRadius = 0;
+            ThemeGalleryShadow.ShadowDepth = 4;
+            ThemeGalleryShadow.Direction = 315;
+            ThemeGalleryShadow.Opacity = 0.76;
+            return;
+        }
+
+        var accent = ParseColorOrFallback(preset.SwatchHex, WpfColors.Black);
+        if (preset.IsLight)
+        {
+            // Frost / Sakura 等浅色主题：通透柔和轻影
+            var lightShadow = BlendColor(WpfColor.FromRgb(15, 23, 42), accent, 0.16);
+            PanelShadow.Color = lightShadow;
             PanelShadow.BlurRadius = 16;
             PanelShadow.ShadowDepth = 3;
+            PanelShadow.Direction = 315;
             PanelShadow.Opacity = 0.16;
+
+            ThemeGalleryShadow.Color = lightShadow;
+            ThemeGalleryShadow.BlurRadius = 18;
+            ThemeGalleryShadow.ShadowDepth = 5;
+            ThemeGalleryShadow.Direction = 315;
+            ThemeGalleryShadow.Opacity = 0.22;
         }
         else
         {
-            PanelShadow.Color = WpfColors.Black;
-            PanelShadow.BlurRadius = 18;
+            // 暗色主题：柔和融入主题微光色
+            var glowShadow = BlendColor(WpfColors.Black, accent, 0.28);
+            PanelShadow.Color = glowShadow;
+            PanelShadow.BlurRadius = 19;
             PanelShadow.ShadowDepth = 3;
-            PanelShadow.Opacity = 0.38;
+            PanelShadow.Direction = 315;
+            PanelShadow.Opacity = 0.44;
+
+            ThemeGalleryShadow.Color = BlendColor(WpfColors.Black, accent, 0.22);
+            ThemeGalleryShadow.BlurRadius = 20;
+            ThemeGalleryShadow.ShadowDepth = 6;
+            ThemeGalleryShadow.Direction = 315;
+            ThemeGalleryShadow.Opacity = 0.48;
         }
     }
 
-    private void UpdateThemeSwatches(string activeId)
+    private void UpdateThemeGalleryBackdropVisual(bool isLight)
     {
-        SetRingState(RingObsidian, string.Equals(activeId, "Obsidian", StringComparison.OrdinalIgnoreCase), useTextPrimary: false);
-        SetRingState(RingFrost, string.Equals(activeId, "Frost", StringComparison.OrdinalIgnoreCase), useTextPrimary: true);
-        SetRingState(RingHud, string.Equals(activeId, "Hud", StringComparison.OrdinalIgnoreCase), useTextPrimary: false);
-        SetRingState(RingAurora, string.Equals(activeId, "Aurora", StringComparison.OrdinalIgnoreCase), useTextPrimary: false);
+        ThemeGalleryBackdrop.Background = isLight ? LightGalleryScrimBrush : DarkGalleryScrimBrush;
     }
 
-    private static void SetRingState(Border ring, bool isActive, bool useTextPrimary)
+    private void UpdateThemeGallerySelection(ThemeDescriptor activePreset)
     {
-        if (isActive)
+        _activeThemeId = activePreset.Id;
+
+        ActiveThemeSwatchOrb.Fill = CreateDualToneSwatchBrush(activePreset.SwatchHex, activePreset.SwatchSecondaryHex);
+        ActiveThemeSwatchOrb.Stroke = activePreset.IsLight ? LightSwatchStrokeBrush : DarkSwatchStrokeBrush;
+
+        if (_themeOptions.Count != ThemeManager.Presets.Count)
         {
-            ring.SetResourceReference(Border.BorderBrushProperty, useTextPrimary ? "TextPrimary" : "BrandAccent");
+            BuildThemeOptions();
         }
         else
         {
-            ring.ClearValue(Border.BorderBrushProperty);
-            ring.BorderBrush = WpfBrushes.Transparent;
+            foreach (var option in _themeOptions)
+            {
+                option.IsSelected = string.Equals(option.Id, activePreset.Id, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        UpdateThemeGalleryTriggerVisual();
+    }
+
+    private void UpdateThemeGalleryTriggerVisual()
+    {
+        if (_isThemeGalleryOpen)
+        {
+            BtnThemeGallery.SetResourceReference(WpfButton.BackgroundProperty, "BrandAccentSoft");
+            BtnThemeGallery.SetResourceReference(WpfButton.BorderBrushProperty, "BrandAccent");
+            ActiveThemeHaloRing.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "BrandAccent");
+        }
+        else
+        {
+            BtnThemeGallery.ClearValue(WpfButton.BackgroundProperty);
+            BtnThemeGallery.Background = WpfBrushes.Transparent;
+            BtnThemeGallery.ClearValue(WpfButton.BorderBrushProperty);
+            BtnThemeGallery.BorderBrush = WpfBrushes.Transparent;
+            ActiveThemeHaloRing.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "BorderPrimary");
+        }
+    }
+
+    private void OpenThemeGallery()
+    {
+        if (_isClosed || _isThemeGalleryOpen) return;
+        try
+        {
+            DisarmKill();
+            UpdateThemeGallerySelection(FindPreset(_activeThemeId));
+
+            _isThemeGalleryOpen = true;
+            _themeGalleryAnimVersion++;
+            UpdateThemeGalleryTriggerVisual();
+
+            ThemeGalleryOverlay.BeginAnimation(OpacityProperty, null);
+            ThemeGalleryCard.BeginAnimation(OpacityProperty, null);
+            ThemeGallerySlide.BeginAnimation(TranslateTransform.YProperty, null);
+            ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+
+            ThemeGalleryOverlay.Visibility = Visibility.Visible;
+            ThemeGalleryOverlay.Opacity = 0;
+            ThemeGalleryCard.Opacity = 0;
+            ThemeGallerySlide.Y = -10;
+            ThemeGalleryScale.ScaleX = 0.97;
+            ThemeGalleryScale.ScaleY = 0.97;
+
+            var dur = TimeSpan.FromMilliseconds(165);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+            ThemeGalleryOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
+            ThemeGalleryCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
+            ThemeGallerySlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10, 0, dur) { EasingFunction = ease });
+            ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1.0, dur) { EasingFunction = ease });
+            ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1.0, dur) { EasingFunction = ease });
+        }
+        catch { }
+    }
+
+    private void CloseThemeGallery(bool immediate = false)
+    {
+        if (_isClosed) return;
+        if (!_isThemeGalleryOpen && ThemeGalleryOverlay.Visibility != Visibility.Visible) return;
+
+        try
+        {
+            _isThemeGalleryOpen = false;
+            int ver = ++_themeGalleryAnimVersion;
+            UpdateThemeGalleryTriggerVisual();
+
+            if (immediate)
+            {
+                ThemeGalleryOverlay.BeginAnimation(OpacityProperty, null);
+                ThemeGalleryCard.BeginAnimation(OpacityProperty, null);
+                ThemeGallerySlide.BeginAnimation(TranslateTransform.YProperty, null);
+                ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                ThemeGalleryOverlay.Opacity = 1;
+                ThemeGalleryCard.Opacity = 1;
+                ThemeGallerySlide.Y = 0;
+                ThemeGalleryScale.ScaleX = 1;
+                ThemeGalleryScale.ScaleY = 1;
+                ThemeGalleryOverlay.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var dur = TimeSpan.FromMilliseconds(125);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+            var fade = new DoubleAnimation(0, dur) { EasingFunction = ease };
+            fade.Completed += (_, _) =>
+            {
+                if (ver != _themeGalleryAnimVersion || _isThemeGalleryOpen || _isClosed) return;
+                try { ThemeGalleryOverlay.Visibility = Visibility.Collapsed; } catch { }
+            };
+
+            ThemeGalleryOverlay.BeginAnimation(OpacityProperty, fade);
+            ThemeGalleryCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0, dur) { EasingFunction = ease });
+            ThemeGallerySlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-8, dur) { EasingFunction = ease });
+            ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, dur) { EasingFunction = ease });
+            ThemeGalleryScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, dur) { EasingFunction = ease });
+        }
+        catch
+        {
+            try { ThemeGalleryOverlay.Visibility = Visibility.Collapsed; } catch { }
         }
     }
 
     private void UpdateConcentricRadii(string activeId)
     {
-        double tabPillRadius = activeId switch
+        double cardR = 11.0;
+        try
         {
-            "Hud" => 5,
-            "Frost" => 9,
-            "Aurora" => 11,
-            _ => 8
-        };
+            if (WpfApplication.Current?.TryFindResource("CardRadius") is CornerRadius cr && double.IsFinite(cr.TopLeft))
+                cardR = cr.TopLeft;
+        }
+        catch { }
+
+        double tabPillRadius = cardR <= 0.5
+            ? 0.0
+            : Math.Max(2.0, cardR - 3.0);
         var r = new CornerRadius(tabPillRadius);
         TabMemIndicator.CornerRadius = r;
         TabNetIndicator.CornerRadius = r;
+
+        double tileRadius = cardR <= 0.5
+            ? 0.0
+            : Math.Max(2.0, cardR - 2.5);
+        Resources["ThemeTileRadius"] = new CornerRadius(tileRadius);
     }
 
     private void UpdateTabVisuals()
@@ -1015,9 +1357,29 @@ public partial class DetailPopupWindow : Window
         UpdatePinVisual();
     }
 
-    private void BtnThemeSwatch_Click(object sender, RoutedEventArgs e)
+    private void BtnThemeGallery_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not WpfButton btn || btn.Tag is not string themeId || string.IsNullOrWhiteSpace(themeId))
+        if (_isClosed) return;
+        if (_isThemeGalleryOpen)
+            CloseThemeGallery();
+        else
+            OpenThemeGallery();
+    }
+
+    private void BtnCloseThemeGallery_Click(object sender, RoutedEventArgs e)
+    {
+        CloseThemeGallery();
+    }
+
+    private void ThemeGalleryBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        CloseThemeGallery();
+        e.Handled = true;
+    }
+
+    private void BtnThemeCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isClosed || sender is not WpfButton btn || btn.Tag is not string themeId || string.IsNullOrWhiteSpace(themeId))
             return;
 
         try

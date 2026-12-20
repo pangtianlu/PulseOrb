@@ -13,7 +13,7 @@
 [![Bilingual](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-6366F1?style=flat-square)](#features)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](./LICENSE)
 
-[Features](#features) · [Themes](#themes) · [Architecture & Security](#security) · [Quick Start](#quickstart) · [Contributing](./CONTRIBUTING.md)
+[Features](#features) · [Architecture & Security](#security) · [Quick Start](#quickstart) · [Contributing](./CONTRIBUTING.md)
 
 </div>
 
@@ -34,9 +34,9 @@ Floating desktop performance widgets used to be one of the handiest utilities on
 
 > Place live captures in `docs/screenshots/` to display screenshots directly on the repository homepage.
 
-| 4 Holistic Themes (Dual Capsule · Floating Orb · Compact Pill) | Live Monitor Console (36s Sparkline & Per-Process Lists) |
+| Desktop Widget Modes (Dual Capsule · Floating Orb · Compact Pill) | Live Monitor Console (36s Sparkline & Per-Process Lists) |
 | :---: | :---: |
-| *`docs/screenshots/themes-showcase.png`*<br><sub>Obsidian · Frost · Hud · Aurora across all desktop form factors</sub> | *`docs/screenshots/detail-panel.png`*<br><sub>Dual-channel network sparkline + anti-misclick process controls</sub> |
+| *`docs/screenshots/desktop-modes.png`*<br><sub>Dual Capsule, Floating Orb & Compact Pill across light and dark appearances</sub> | *`docs/screenshots/detail-panel.png`*<br><sub>Dual-channel network sparkline + anti-misclick process controls</sub> |
 
 ---
 
@@ -46,13 +46,13 @@ Floating desktop performance widgets used to be one of the handiest utilities on
 - **Built-in Bilingual UI (`English` / `简体中文`)**  
   Automatically follows your Windows display language on startup. Hot-switch between **Auto (System)**, **English**, and **简体中文** anytime from the right-click or system tray menu—no restart required.
 
-- **4 Holistic Themes (`Obsidian` · `Frost` · `Hud` · `Aurora`)**  
-  More than a palette swap. Each theme coordinates its own **orb renderer** (dual-wave liquid glass, minimal ring, 24-segment HUD radar, rotating aurora glow), **typeface stack**, **border stroke & corner radii**, and **36-second sparkline style**.
+- **Customizable Appearance**  
+  Multiple built-in themes with matching orb animations and light/dark support—switchable in one click from the context menu or monitor console.
 
 - **Intuitive Interaction & Tactile Feedback**  
   Choose between **Dual Capsule**, **Floating Orb**, and **Compact Pill** layouts with unified controls across every mode:
   - **Single-click** toggles the **4-way edge-adaptive console**—multi-monitor & 125%–200% DPI aware, automatically aligning up/down and left/right without ever overlapping the taskbar.
-  - **Double-click** frees memory instantly with a **two-phase luminous sweep arc**, **14 glowing spark particles**, **damped spring drop-in**, **rolling percentage counter**, and a **direction-adaptive Toast**.
+  - **Double-click** frees memory instantly with a **two-phase luminous sweep arc**, **14 glowing spark particles**, **damped spring drop-in**, **rolling percentage counter**, and a **direction-adaptive Toast** (rendered on a throttled **30–42fps** hardware-accelerated pipeline that drops to **0% CPU** at idle, shifting smoothly to amber at **62%** and crimson at **80%**).
 
 - **Zero-Driver Per-Process Live Network Speed (ETW)**  
   Tracks per-PID TCPv4/TCPv6/UDPv4/UDPv6 upload and download throughput directly through Windows' built-in `Microsoft-Windows-Kernel-Network` ETW session. Automatically excludes virtual and tunnel adapters (`Clash`, `Mihomo`, `Wintun`, `Tailscale`, `WireGuard`, `Hyper-V`, `VMware`, `VirtualBox`) to prevent double-counted proxy traffic. In standard user mode, it degrades gracefully to active connection counts and offers one-click elevation inside the panel.
@@ -65,20 +65,6 @@ Floating desktop performance widgets used to be one of the handiest utilities on
   - **Edge Auto-Hide**: Drag the orb to the left, right, or top screen edge to snap; it smoothly tucks away after 650ms idle and slides back on hover.
   - **UAC-Free Admin Auto-Start**: Enabling *Start with Windows* while elevated registers a native Windows Scheduled Task (`ONLOGON` + `/RL HIGHEST`) so PulseOrb launches silently with full ETW and standby-list capabilities—no UAC prompt at every login. In standard mode, it cleanly uses `HKCU\...\Run`.
   - **Temp Cleaner & Live Tray Icon**: Safely sweeps unlocked files older than 10 minutes from `%TEMP%` and `%WINDIR%\Temp`. The system tray icon dynamically renders current RAM usage in green/amber/crimson—double-click to boost anytime.
-
----
-
-<a id="themes"></a>
-## Holistic Theme Matrix
-
-| Theme ID | Mood | Orb Renderer (`OrbVisualStyle`) | Typography (`UiFont` / `DisplayFont` / `MonoFont`) | Borders & Radii | 36s Sparkline (`SparklineStyle`) |
-| :--- | :---: | :--- | :--- | :--- | :--- |
-| **`Obsidian`** | Dark | `LiquidGlass` — dual-layer sine liquid waves, crescent specular sheen, outer progress arc | `Segoe UI Variable Text` / `Display` / `Cascadia Mono` | `1.0px` frosted hairline<br>Capsule `26` · Panel `16` · Card `11` | `SmoothArea` — smooth cubic/quadratic area gradient |
-| **`Frost`** | Light | `MinimalRing` — ceramic glass dial with hairline track & gradient ring (near-zero idle redraw) | `Segoe UI Variable Text` / `Display` / `Segoe UI Variable Display` | `1.0px` cool slate stroke + porcelain inner glow<br>Capsule `26` · Panel `18` · Card `12` | `CrispLine` — crisp dual hairlines with subtle download tint |
-| **`Hud`** | Dark | `HudRadar` — 24-segment precision dial with live sweeping radar sector | `Bahnschrift` / `Cascadia Mono` / `Cascadia Mono` | `1.1px` electric cyan stroke + chamfered corners<br>Capsule `12` · Panel `10` · Card `7` | `SteppedBar` — equal-width stepped pulse spectrum |
-| **`Aurora`** | Dark | `AuroraGlow` — deep violet nebula cavity with dual rotating luminous arcs | `Segoe UI Variable Text` / `Display` / `Cascadia Mono` | `1.1px` soft lavender rim + generous radii<br>Capsule `30` · Panel `20` · Card `14` | `SmoothArea` — smooth luminous area gradient |
-
-> Core orb rendering runs on a throttled **30–42fps** hardware-accelerated pipeline (dropping to **0% CPU** when idle), transitioning smoothly into warning hues at **62%** (amber) and **80%** (crimson).
 
 ---
 
@@ -150,7 +136,7 @@ Your single-file binary will be output to `dist\SpeedBall.exe`.
 
 | Capability | Standard User (Default) | Administrator (Opt-In) |
 | :--- | :---: | :---: |
-| Floating orb, 36s global sparkline, 4 themes, bilingual UI | ✅ Full | ✅ Full |
+| Floating orb, 36s global sparkline, customizable themes, bilingual UI | ✅ Full | ✅ Full |
 | User-mode RAM trimming (`EmptyWorkingSet`) & temp cleaner | ✅ Full | ✅ Full |
 | Standby List & System File Cache purge (`NtSetSystemInformation`) | — | ✅ Unlocked (`SeProfileSingleProcessPrivilege`) |
 | Zero-driver ETW per-process live upload/download speed | Active connection counts | ✅ Unlocked (Windows requires admin for Kernel-Network ETW) |
@@ -173,6 +159,6 @@ Your single-file binary will be output to `dist\SpeedBall.exe`.
 
 ## Contributing & License
 
-Bug reports, theme ideas, translations, and pull requests are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) ([简体中文](./CONTRIBUTING.zh-CN.md)) for the codebase map, theme authoring guide, and engineering standards.
+Bug reports, feature proposals, translations, and pull requests are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) ([简体中文](./CONTRIBUTING.zh-CN.md)) for the codebase map, localization guide, and engineering standards.
 
 Released under the [MIT License](./LICENSE).

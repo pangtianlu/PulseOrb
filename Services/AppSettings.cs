@@ -23,6 +23,7 @@ public sealed class AppSettings
     public bool LockPosition { get; set; } = false;
     public bool AutoBoostEnabled { get; set; } = false;   // 内存超过阈值自动静默释放
     public int AutoBoostThreshold { get; set; } = 82;
+    public bool SoundFxEnabled { get; set; } = true;      // 14 套主题专属合成微音效
     public double Opacity { get; set; } = 0.96;
 
     public List<string> WhitelistProcesses { get; set; } = new()

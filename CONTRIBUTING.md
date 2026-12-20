@@ -2,7 +2,7 @@
 
 **`English` | [简体中文](./CONTRIBUTING.zh-CN.md)**
 
-Thank you for your interest in **PulseOrb** (`SpeedBall`)! Bug fixes, performance refinements, UI/UX polish, translations, and brand-new holistic themes are all warmly welcome.
+Thank you for your interest in **PulseOrb** (`SpeedBall`)! Bug fixes, performance refinements, UI/UX polish, and translations are all warmly welcome.
 
 ---
 
@@ -30,8 +30,8 @@ SpeedBall/
 ├── Assets/
 │   └── app.ico                         # Custom 7-resolution HD application icon
 ├── Controls/
-│   ├── NetworkSparklineControl.cs      # 36s multi-style sparkline (SmoothArea / CrispLine / SteppedBar)
-│   └── WaterOrbControl.cs              # 4-style hardware-accelerated core orb + two-phase boost physics
+│   ├── NetworkSparklineControl.cs      # 36s dual-channel network sparkline control
+│   └── WaterOrbControl.cs              # Hardware-accelerated core orb + two-phase boost physics
 ├── Services/
 │   ├── AppSettings.cs                  # speedball-config.json persistence, process whitelist & UAC-free auto-start
 │   ├── AutoBoostScheduler.cs           # High-load (≥82%) 3-hit confirmation & 5-minute cooldown scheduler
@@ -42,7 +42,7 @@ SpeedBall/
 │   ├── SystemMonitorService.cs         # Async CPU / RAM / physical NIC / process & icon collection service
 │   └── WindowVisualHelper.cs           # Win11 DWM dark mode, Alt+Tab hiding & high-DPI vector icon helper
 ├── Themes/
-│   └── ThemeManager.cs                 # Holistic theme registry & frozen DynamicResource hot-swap engine
+│   └── ThemeManager.cs                 # Theme registry & frozen DynamicResource hot-swap engine
 ├── App.xaml / App.xaml.cs              # App entry point, global DynamicResources, vector icons & dynamic tray icon
 ├── BallWindow.xaml / .cs               # Main floating widget (3 modes, click/double-click, edge dock, Toast, menu)
 ├── DetailPopupWindow.xaml / .cs        # 4-way edge-adaptive monitor console (sparkline, process lists, inline confirm)
@@ -52,53 +52,14 @@ SpeedBall/
 
 ---
 
-## 3. Adding a Holistic Theme
+## 3. Theme & Visual Extension Architecture
 
-PulseOrb themes coordinate **palette, gradients, typography, border thickness, corner radii, orb rendering geometry, and sparkline styling** as a single cohesive system. Adding a new theme takes four steps:
+PulseOrb decouples appearance from window logic via a frozen `DynamicResource` hot-swap pipeline:
 
-### Step 1: Register the Theme Descriptor (`Themes/ThemeManager.cs`)
-
-Add a new `ThemeDescriptor` entry to `ThemeManager.Presets`:
-
-```csharp
-new ThemeDescriptor
-{
-    Id = "Nord",
-    DisplayName = "Nord",
-    OrbStyle = OrbVisualStyle.MinimalRing, // Reuse an existing style or add a new enum value
-    ChartStyle = SparklineStyle.SmoothArea,
-    IsLight = false
-}
-```
-
-> **If introducing a new orb or sparkline renderer**:
-> - Extend `OrbVisualStyle` or `SparklineStyle` in `Themes/ThemeManager.cs`;
-> - Add corresponding render branches in `Controls/WaterOrbControl.cs` (`OnRender`, `OnAnimTick`, `GetStatusColors`);
-> - Add corresponding drawing logic in `Controls/NetworkSparklineControl.cs` (`OnRender`).
-
-### Step 2: Populate All Dynamic Resource Keys (`Themes/ThemeManager.cs`)
-
-Add a `case` branch inside `ThemeManager.ApplyTheme(string themeId)` using `SetBrush`, `SetGradient`, `SetFont`, `SetRadius`, and `SetThickness` (all brushes are automatically frozen via `.Freeze()`):
-
-- **Surfaces**: `SurfaceGlass`, `SurfacePanel`, `SurfaceCard`, `SurfaceCardAlt`, `SurfaceHover`, `MenuBg`, `MenuHover`, `OrbCoreBg`, `ToastBg`, `BarTrack`
-- **Borders & Highlights**: `BorderPrimary`, `BorderSubtle`, `BorderInnerGlow`, `CapsuleBorderWidth`
-- **Text & Semantic Accents**: `TextPrimary`, `TextSecondary`, `TextMuted`, `OrbTextBrush`, `ToastText`, `DownAccent`, `UpAccent`, `BrandAccent`, `BrandAccentSoft`, `ActionDanger`, `ActionDangerBg`
-- **Gradients**: `CapsuleBg`, `BoostBtnBg`
-- **Typography**: `UiFont`, `DisplayFont`, `MonoFont`
-- **Corner Radii**: `CapsuleRadius`, `PanelRadius`, `CardRadius`
-
-### Step 3: Wire Up UI Switchers & Bilingual Strings
-
-1. **`Services/LocalizationService.cs`**: Add `Menu.Theme.<Id>` to both the `En` and `Zh` dictionaries.
-2. **`BallWindow.xaml` & `BallWindow.xaml.cs`**: Add the theme `MenuItem`, sync its checked state in `SyncMenuChecks()`, and update shadow/glow styling in `ApplyThemeVisuals(ThemeDescriptor theme)`.
-3. **`DetailPopupWindow.xaml` & `DetailPopupWindow.xaml.cs`**: Add a swatch button (`Tag` matching `ThemeDescriptor.Id`), update `UpdateThemeSwatches`, and align concentric tab radii in `UpdateConcentricRadii`.
-4. **`App.xaml.cs`**: Mirror the new theme entry and checked state in the system tray context menu.
-
-### Step 4: Visual Verification Checklist
-
-- Crisp legibility and zero text clipping at `100%`, `125%`, `150%`, and `200%` DPI across both light and dark desktop wallpapers;
-- Smooth semantic color transitions across `<62%` (normal), `62%–79%` (amber), and `≥80%` (crimson);
-- Instant, flicker-free hot-switching across the floating orb, 4-way adaptive panel, sparkline, and context menus.
+- **`Themes/ThemeManager.cs`**: Defines theme descriptors (`ThemeDescriptor`) and registers colors, gradients, fonts, borders, and corner radii at runtime via `ApplyTheme(...)` (all static brushes are frozen via `.Freeze()`).
+- **`Controls/WaterOrbControl.cs`**: Renders orb visuals, throttled 30–42fps animations, two-phase boost physics, and semantic load transitions (`<62%`, `62%–79%`, `≥80%`) based on the active `OrbVisualStyle` and dynamic resources.
+- **`Controls/NetworkSparklineControl.cs`**: Draws the 36-second traffic sparkline using the active `SparklineStyle` and theme accent brushes.
+- **Wiring & Localization**: When extending presets, add matching `Menu.Theme.*` keys in `Services/LocalizationService.cs` and wire the selection entries in `BallWindow`, `DetailPopupWindow`, and `App.xaml.cs`.
 
 ---
 
@@ -129,12 +90,12 @@ To preserve PulseOrb's ultra-lightweight, auditable footprint, all contributions
 ### Filing an Issue
 
 - **Bug Reports**: Include your Windows build (e.g., Windows 11 24H2), monitor count & DPI scaling, Standard vs. Admin mode, active theme/language/layout, and minimal reproduction steps.
-- **Feature / Theme Proposals**: Share the use case, and include color hex codes or mockups for visual proposals.
+- **Feature Proposals**: Describe the use case, expected behavior, and any relevant mockups or references.
 
 ### Submitting a Pull Request
 
-1. Fork the repository and branch from `main` using a descriptive name (e.g., `feat/theme-nord`, `fix/etw-session-cleanup`).
-2. Follow [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat: add Nord holistic theme`, `fix: prevent edge dock flicker across mixed-DPI monitors`).
+1. Fork the repository and branch from `main` using a descriptive name (e.g., `feat/custom-boost-threshold`, `fix/etw-session-cleanup`).
+2. Follow [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat: add customizable high-load threshold`, `fix: prevent edge dock flicker across mixed-DPI monitors`).
 3. Before opening your PR, verify that `Release` single-file publishing succeeds and manually test:
    - Single-click 4-way edge-adaptive panel positioning (multi-monitor & taskbar avoidance);
    - Double-click memory boost (sweep arc, 14 spark particles, spring drop-in, rolling counter, Toast);
