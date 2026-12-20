@@ -1,0 +1,119 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_suffix:
+        description: 'Optional build label for manual CI validation (e.g. rc1)'
+        required: false
+        default: 'ci'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Publish Single-File (win-x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 6 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+
+      - name: Resolve version metadata
+        id: meta
+        shell: pwsh
+        env:
+          INPUT_VERSION_SUFFIX: ${{ github.event.inputs.version_suffix }}
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tag = $env:GITHUB_REF_NAME
+            $semver = $tag -replace '^v', ''
+            $packageVersion = if ($semver -match '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { $semver } else { '1.0.0' }
+            $isTagRelease = 'true'
+          } else {
+            $suffix = ($env:INPUT_VERSION_SUFFIX -replace '[^0-9A-Za-z._-]', '')
+            if ([string]::IsNullOrWhiteSpace($suffix)) { $suffix = 'ci' }
+            $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+            $tag = "build-$suffix-$shortSha"
+            $packageVersion = '1.0.0'
+            $isTagRelease = 'false'
+          }
+
+          $zipName = "PulseOrb-$tag-win-x64.zip"
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "package_version=$packageVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "is_tag_release=$isTagRelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+          Write-Host "Resolved Tag: $tag | Package Version: $packageVersion | Asset: $zipName"
+
+      - name: Restore dependencies
+        run: dotnet restore SpeedBall.csproj -r win-x64
+
+      - name: Publish single-file executable (win-x64)
+        shell: pwsh
+        run: |
+          dotnet publish SpeedBall.csproj `
+            -c Release `
+            -r win-x64 `
+            --no-restore `
+            --self-contained false `
+            -p:PublishSingleFile=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -p:Version=${{ steps.meta.outputs.package_version }} `
+            -o publish/win-x64
+
+      - name: Package release ZIP and SHA256 checksum
+        shell: pwsh
+        run: |
+          $exePath = 'publish/win-x64/SpeedBall.exe'
+          if (-not (Test-Path $exePath)) {
+            throw "Published binary not found at $exePath"
+          }
+
+          $sizeKb = [math]::Round((Get-Item $exePath).Length / 1KB, 1)
+          Write-Host "Published SpeedBall.exe size: $sizeKb KB"
+
+          New-Item -ItemType Directory -Force -Path 'stage', 'dist' | Out-Null
+          Copy-Item $exePath -Destination 'stage/SpeedBall.exe'
+          if (Test-Path 'LICENSE')   { Copy-Item 'LICENSE'   -Destination 'stage/LICENSE' }
+          if (Test-Path 'README.md') { Copy-Item 'README.md' -Destination 'stage/README.md' }
+
+          $zipPath = "dist/${{ steps.meta.outputs.zip_name }}"
+          Compress-Archive -Path 'stage/*' -DestinationPath $zipPath -CompressionLevel Optimal -Force
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ${{ steps.meta.outputs.zip_name }}" | Out-File -FilePath 'dist/SHA256SUMS.txt' -Encoding ascii
+          Get-Content 'dist/SHA256SUMS.txt'
+
+      - name: Upload CI build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PulseOrb-${{ steps.meta.outputs.tag }}-win-x64
+          path: |
+            dist/${{ steps.meta.outputs.zip_name }}
+            dist/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Create GitHub Release and upload assets
+        if: steps.meta.outputs.is_tag_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: PulseOrb ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
+          files: |
+            dist/${{ steps.meta.outputs.zip_name }}
+            dist/SHA256SUMS.txt

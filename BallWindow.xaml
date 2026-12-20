@@ -1,0 +1,269 @@
+<Window x:Class="SpeedBall.BallWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:SpeedBall.Controls"
+        Title="SpeedBall"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        FontFamily="{DynamicResource UiFont}"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave">
+
+    <Grid x:Name="RootGrid" Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 全融合主题悬浮胶囊本体 -->
+        <Border x:Name="RootCapsule"
+                Grid.Row="1"
+                HorizontalAlignment="Left"
+                Cursor="Hand"
+                ToolTip="单击查看详情 · 双击释放内存"
+                CornerRadius="{DynamicResource CapsuleRadius}"
+                Background="{DynamicResource CapsuleBg}"
+                BorderBrush="{DynamicResource BorderPrimary}"
+                BorderThickness="{DynamicResource CapsuleBorderWidth}"
+                RenderTransformOrigin="0.5,0.5"
+                MouseLeftButtonDown="RootCapsule_MouseLeftButtonDown"
+                MouseMove="RootCapsule_MouseMove"
+                MouseLeftButtonUp="RootCapsule_MouseLeftButtonUp"
+                LostMouseCapture="RootCapsule_LostMouseCapture">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="CapsuleScale" ScaleX="1" ScaleY="1"/>
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect x:Name="CapsuleShadow" Color="Black" BlurRadius="14" ShadowDepth="3" Opacity="0.28"/>
+            </Border.Effect>
+
+            <Border.ContextMenu>
+                <ContextMenu x:Name="BallContextMenu" Style="{StaticResource ModernContextMenu}">
+                    <MenuItem Header="释放内存" Style="{StaticResource ModernMenuItem}" Click="MenuBoost_Click"/>
+                    <MenuItem Header="详情面板" Style="{StaticResource ModernMenuItem}" Click="MenuTogglePopup_Click"/>
+                    <MenuItem Header="清理缓存" Style="{StaticResource ModernMenuItem}" Click="MenuCleanJunk_Click"/>
+                    <Separator Style="{StaticResource ModernMenuSeparator}"/>
+                    <MenuItem Header="形态" Style="{StaticResource ModernMenuItem}">
+                        <MenuItem x:Name="MenuModeCapsule" Header="双联胶囊" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuModeCapsule_Click"/>
+                        <MenuItem x:Name="MenuModeOrb" Header="独立圆球" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuModeOrb_Click"/>
+                        <MenuItem x:Name="MenuModePill" Header="极简条" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuModePill_Click"/>
+                    </MenuItem>
+                    <MenuItem Header="主题" Style="{StaticResource ModernMenuItem}">
+                        <MenuItem x:Name="MenuThemeObsidian" Header="黑曜石" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeObsidian_Click"/>
+                        <MenuItem x:Name="MenuThemeFrost" Header="冰川白" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeFrost_Click"/>
+                        <MenuItem x:Name="MenuThemeHud" Header="仪表盘" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeHud_Click"/>
+                        <MenuItem x:Name="MenuThemeAurora" Header="极光" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuThemeAurora_Click"/>
+                    </MenuItem>
+                    <Separator Style="{StaticResource ModernMenuSeparator}"/>
+                    <MenuItem x:Name="MenuTopMost" Header="始终置顶" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuTopMost_Click"/>
+                    <MenuItem x:Name="MenuEdgeDock" Header="贴边隐藏" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuEdgeDock_Click"/>
+                    <MenuItem x:Name="MenuLockPos" Header="锁定位置" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuLockPos_Click"/>
+                    <MenuItem x:Name="MenuAutoBoost" Header="高负载自动释放 (≥82%)" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuAutoBoost_Click"/>
+                    <MenuItem x:Name="MenuAutoStart" Header="开机启动" IsCheckable="True" Style="{StaticResource ModernMenuItem}" Click="MenuAutoStart_Click"/>
+                    <MenuItem x:Name="MenuRestartAdmin" Header="管理员模式" Style="{StaticResource ModernMenuItem}" Click="MenuRestartAdmin_Click"/>
+                    <Separator Style="{StaticResource ModernMenuSeparator}"/>
+                    <MenuItem Header="收起到托盘" Style="{StaticResource ModernMenuItem}" Click="MenuHide_Click"/>
+                    <MenuItem Header="退出" Style="{StaticResource ModernMenuItem}" Click="MenuExit_Click"/>
+                </ContextMenu>
+            </Border.ContextMenu>
+
+            <Grid>
+                <!-- 顶部克制玻璃内高光棱线 -->
+                <Border x:Name="InnerGlowBorder"
+                        CornerRadius="{DynamicResource CapsuleRadius}"
+                        BorderThickness="0,1,0,0"
+                        BorderBrush="{DynamicResource BorderInnerGlow}"
+                        Opacity="0.28"
+                        IsHitTestVisible="False"/>
+
+                <StackPanel x:Name="CapsuleContentPanel"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="5">
+                    <!-- 左侧：4 形态主题融合核心球 -->
+                    <Grid x:Name="OrbContainer"
+                          Width="46"
+                          Height="46"
+                          Background="Transparent">
+                        <ctrl:WaterOrbControl x:Name="WaterOrb" Width="46" Height="46" Percent="35"/>
+
+                        <!-- 内存百分比平滑滚动数字 -->
+                        <StackPanel x:Name="OrbTextPanel"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    RenderTransformOrigin="0.5,0.5"
+                                    IsHitTestVisible="False">
+                            <StackPanel.RenderTransform>
+                                <ScaleTransform x:Name="OrbTextScale" ScaleX="1" ScaleY="1"/>
+                            </StackPanel.RenderTransform>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtMemNum"
+                                           Text="35"
+                                           Foreground="{DynamicResource OrbTextBrush}"
+                                           FontSize="14"
+                                           FontWeight="Bold"
+                                           FontFamily="{DynamicResource DisplayFont}"/>
+                                <TextBlock x:Name="TxtMemPct"
+                                           Text="%"
+                                           Foreground="{DynamicResource OrbTextBrush}"
+                                           Opacity="0.82"
+                                           FontSize="9"
+                                           FontWeight="SemiBold"
+                                           FontFamily="{DynamicResource DisplayFont}"
+                                           VerticalAlignment="Bottom"
+                                           Margin="0.5,0,0,2"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- 矢量小火箭加速升空动效（缩放 + 淡入 + 加速升空） -->
+                        <Path x:Name="RocketSvg"
+                              Data="{StaticResource IconRocket}"
+                              Fill="{DynamicResource OrbTextBrush}"
+                              Width="18" Height="18"
+                              Stretch="Uniform"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              RenderTransformOrigin="0.5,0.5"
+                              Opacity="0"
+                              IsHitTestVisible="False">
+                            <Path.Effect>
+                                <DropShadowEffect x:Name="RocketGlow" Color="#FF34D399" BlurRadius="8" ShadowDepth="0" Opacity="0.82"/>
+                            </Path.Effect>
+                            <Path.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="RocketScale" ScaleX="0.55" ScaleY="0.55"/>
+                                    <TranslateTransform x:Name="RocketTransform" Y="12"/>
+                                </TransformGroup>
+                            </Path.RenderTransform>
+                        </Path>
+                    </Grid>
+
+                    <!-- 极淡 1px 垂直微分割线 -->
+                    <Border x:Name="CapsuleDivider"
+                            Width="1"
+                            Height="22"
+                            Background="{DynamicResource BorderSubtle}"
+                            VerticalAlignment="Center"
+                            Margin="8,0,8,0"
+                            SnapsToDevicePixels="True"
+                            IsHitTestVisible="False"/>
+
+                    <!-- 右侧：紧凑双行等宽实时网速 -->
+                    <Border x:Name="SpeedSection"
+                            Background="Transparent"
+                            Margin="0,0,2,0"
+                            Padding="0,2,8,2"
+                            VerticalAlignment="Center">
+                        <Grid VerticalAlignment="Center">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 下载行 -->
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconArrowDown}"
+                                      Stroke="{DynamicResource DownAccent}"
+                                      StrokeThickness="1.9"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Width="9.5" Height="9.5"
+                                      Stretch="Uniform"
+                                      Margin="0,0,4.5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtDownSpeed"
+                                           Text="0B/s"
+                                           Foreground="{DynamicResource TextPrimary}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           FontFamily="{DynamicResource MonoFont}"
+                                           MinWidth="54"/>
+                            </StackPanel>
+
+                            <!-- 上传行 -->
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2.5,0,0">
+                                <Path Data="{StaticResource IconArrowUp}"
+                                      Stroke="{DynamicResource UpAccent}"
+                                      StrokeThickness="1.9"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Width="9.5" Height="9.5"
+                                      Stretch="Uniform"
+                                      Margin="0,0,4.5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtUpSpeed"
+                                           Text="0B/s"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           FontSize="11.5"
+                                           FontFamily="{DynamicResource MonoFont}"
+                                           MinWidth="54"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 灵动胶囊式反馈气泡（弹簧弹出 + 矢量对勾，支持底部贴边时自动切到胶囊上方） -->
+        <Border x:Name="ToastBanner"
+                Grid.Row="2"
+                HorizontalAlignment="Left"
+                Margin="0,8,0,0"
+                Padding="10,6,12,6"
+                MaxWidth="240"
+                CornerRadius="{DynamicResource CardRadius}"
+                Background="{DynamicResource ToastBg}"
+                BorderBrush="{DynamicResource BorderPrimary}"
+                BorderThickness="1"
+                RenderTransformOrigin="0.5,0"
+                Visibility="Collapsed"
+                Opacity="0">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="ToastScale" ScaleX="0.88" ScaleY="0.88"/>
+                    <TranslateTransform x:Name="ToastTransform" Y="-10"/>
+                </TransformGroup>
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect Color="Black" BlurRadius="12" ShadowDepth="2" Opacity="0.24"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border x:Name="ToastBadge"
+                        Width="15" Height="15"
+                        CornerRadius="8"
+                        Background="{DynamicResource BrandAccentSoft}"
+                        Margin="0,0,7,0"
+                        VerticalAlignment="Center">
+                    <Path Data="M3.2,8.0 L6.3,11.0 L12.4,4.8"
+                          Stroke="{DynamicResource BrandAccent}"
+                          StrokeThickness="1.75"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round"
+                          Width="9.5" Height="9.5"
+                          Stretch="Uniform"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="TxtToast"
+                           Text="已释放内存"
+                           Foreground="{DynamicResource ToastText}"
+                           FontFamily="{DynamicResource UiFont}"
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

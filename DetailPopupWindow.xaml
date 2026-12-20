@@ -1,0 +1,531 @@
+<Window x:Class="SpeedBall.DetailPopupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:SpeedBall.Controls"
+        Title="系统监控"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="True"
+        ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        FontFamily="{DynamicResource UiFont}"
+        Width="388"
+        Height="468">
+
+    <Window.Resources>
+        <!-- 9px 主题色点按钮 -->
+        <Style x:Key="ThemeDotBtn" TargetType="Button">
+            <Setter Property="Width" Value="15"/>
+            <Setter Property="Height" Value="15"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="dotGrid" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform ScaleX="1" ScaleY="1"/>
+                            </Grid.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="dotGrid" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="1.15" ScaleY="1.15"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 紧凑主释放按钮（支持绿光完成态过渡） -->
+        <Style x:Key="BoostPillBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BoostBtnBg}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="11.2"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="9.5,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="9.5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.76"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.65"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 列表行悬停幽灵图标按钮（定位文件夹 / 关闭 ×） -->
+        <Style x:Key="RowGhostBtn" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource MenuHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RowDangerGhostBtn" TargetType="Button" BasedOn="{StaticResource RowGhostBtn}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionDangerBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ActionDanger}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 就地展开的紧凑红色「确认结束」胶囊 -->
+        <Style x:Key="ConfirmKillPillBtn" TargetType="Button">
+            <Setter Property="Background" Value="#FFEF4444"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8.5,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="9.5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFDC2626"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFB91C1C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 2px 极细圆角进度微光丝线 -->
+        <Style x:Key="FilamentProgressBar" TargetType="ProgressBar">
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+            <Setter Property="Height" Value="2"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrandAccent}"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid SnapsToDevicePixels="True">
+                            <Border x:Name="PART_Track" Height="2" CornerRadius="1" Background="{DynamicResource BarTrack}"/>
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Height="2" CornerRadius="1" Background="{TemplateBinding Foreground}">
+                                <Border.OpacityMask>
+                                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                        <GradientStop Color="#72FFFFFF" Offset="0"/>
+                                        <GradientStop Color="#FFFFFFFF" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.OpacityMask>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- 外框四周保留 10px 阴影边距，可视卡片黄金比例 368×448 -->
+    <Border x:Name="PanelRoot"
+            Margin="10"
+            CornerRadius="{DynamicResource PanelRadius}"
+            Background="{DynamicResource SurfacePanel}"
+            BorderBrush="{DynamicResource BorderPrimary}"
+            BorderThickness="1"
+            RenderTransformOrigin="0.5,0">
+        <Border.Effect>
+            <DropShadowEffect x:Name="PanelShadow" Color="Black" BlurRadius="18" ShadowDepth="3" Opacity="0.38"/>
+        </Border.Effect>
+        <Border.RenderTransform>
+            <TransformGroup>
+                <ScaleTransform x:Name="PanelScale" ScaleX="1" ScaleY="1"/>
+                <TranslateTransform x:Name="PanelSlide" Y="0"/>
+            </TransformGroup>
+        </Border.RenderTransform>
+
+        <Grid>
+            <Border CornerRadius="{DynamicResource PanelRadius}"
+                    BorderBrush="{DynamicResource BorderInnerGlow}"
+                    BorderThickness="0,1,0,0"
+                    Opacity="0.26"
+                    IsHitTestVisible="False"/>
+
+            <Grid Margin="13,11,13,10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 1. 极简数据优先 Header：内存核心读数 + 4 色点主题 + 图钉 + 释放按钮 -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="MemStatusDot" Width="7" Height="7" Fill="{DynamicResource BrandAccent}" Margin="0,1,6.5,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtMemPct" Text="内存 0%" Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource DisplayFont}" FontSize="15.5" FontWeight="SemiBold"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtSubStats" Text="0.0 / 0.0 GB · CPU 0.0%" Foreground="{DynamicResource TextSecondary}" FontFamily="{DynamicResource MonoFont}" FontSize="10.5" TextTrimming="CharacterEllipsis" Margin="0,2.5,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 4 枚 9px 主题色点 -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3.5,0">
+                            <Button Tag="Obsidian" ToolTip="黑曜石" Style="{StaticResource ThemeDotBtn}" Click="BtnThemeSwatch_Click">
+                                <Grid>
+                                    <Border x:Name="RingObsidian" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
+                                    <Ellipse Width="9" Height="9" Fill="#FF10B981" Stroke="#40FFFFFF" StrokeThickness="0.7"/>
+                                </Grid>
+                            </Button>
+                            <Button Tag="Frost" ToolTip="冰川白" Style="{StaticResource ThemeDotBtn}" Margin="1,0,0,0" Click="BtnThemeSwatch_Click">
+                                <Grid>
+                                    <Border x:Name="RingFrost" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
+                                    <Ellipse Width="9" Height="9" Fill="#FFF1F5F9" Stroke="#8064748B" StrokeThickness="0.9"/>
+                                </Grid>
+                            </Button>
+                            <Button Tag="Hud" ToolTip="赛博 HUD" Style="{StaticResource ThemeDotBtn}" Margin="1,0,0,0" Click="BtnThemeSwatch_Click">
+                                <Grid>
+                                    <Border x:Name="RingHud" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
+                                    <Ellipse Width="9" Height="9" Fill="#FF22D3EE" Stroke="#40FFFFFF" StrokeThickness="0.7"/>
+                                </Grid>
+                            </Button>
+                            <Button Tag="Aurora" ToolTip="极光紫" Style="{StaticResource ThemeDotBtn}" Margin="1,0,0,0" Click="BtnThemeSwatch_Click">
+                                <Grid>
+                                    <Border x:Name="RingAurora" Width="14" Height="14" CornerRadius="7" BorderThickness="1.3" BorderBrush="Transparent"/>
+                                    <Ellipse Width="9" Height="9" Fill="#FFA855F7" Stroke="#40FFFFFF" StrokeThickness="0.7"/>
+                                </Grid>
+                            </Button>
+                        </StackPanel>
+
+                        <Button x:Name="BtnPin" Width="23" Height="23" ToolTip="固定面板" Style="{StaticResource IconCircleBtn}" Margin="0,0,4,0" Click="BtnPin_Click">
+                            <Path x:Name="PinIcon" Data="{StaticResource IconPin}" Fill="{DynamicResource TextSecondary}" Width="11" Height="11" Stretch="Uniform"/>
+                        </Button>
+
+                        <Button x:Name="BtnBoostNow" Style="{StaticResource BoostPillBtn}" Click="BtnBoostNow_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path x:Name="BoostBtnIcon" Data="{StaticResource IconRocket}" Fill="White" Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0"/>
+                                <TextBlock x:Name="TxtBoostBtnLabel" Text="释放" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 2. 紧凑实时双通道网速曲线卡片（总高约 92px，图表区 38px） -->
+                <Border Grid.Row="1" Margin="0,8,0,7" Padding="11,7" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="38"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="5" Height="5" Fill="{DynamicResource DownAccent}" Margin="0,0,4.5,0"/>
+                                    <TextBlock Text="下载" Foreground="{DynamicResource TextSecondary}" FontSize="10.5"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtPanelDown" Text="0 B/s" Foreground="{DynamicResource DownAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="13.2" FontWeight="Bold" Margin="0,1.5,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="5" Height="5" Fill="{DynamicResource UpAccent}" Margin="0,0,4.5,0"/>
+                                    <TextBlock Text="上传" Foreground="{DynamicResource TextSecondary}" FontSize="10.5"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtPanelUp" Text="0 B/s" Foreground="{DynamicResource UpAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="13.2" FontWeight="Bold" Margin="0,1.5,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="98">
+                                <TextBlock x:Name="TxtAdapter" Text="WLAN" Foreground="{DynamicResource TextPrimary}" FontSize="10.8" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
+                                <TextBlock x:Name="TxtProcCount" Text="0 进程" Foreground="{DynamicResource TextMuted}" FontFamily="{DynamicResource MonoFont}" FontSize="10" HorizontalAlignment="Right" Margin="0,1.5,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <ctrl:NetworkSparklineControl x:Name="NetSparkline" Grid.Row="1"/>
+                    </Grid>
+                </Border>
+
+                <!-- 3. 极简两字分段 Tab：内存 | 网络 -->
+                <Border Grid.Row="2" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Padding="2.5" Margin="0,0,0,7">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border x:Name="TabMemIndicator" Grid.Column="0" CornerRadius="8" Background="{DynamicResource SurfaceCardAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Cursor="Hand" MouseLeftButtonDown="TabMem_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,5">
+                                <Path x:Name="TabMemIcon" Data="{StaticResource IconMemory}" Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent" Width="12.5" Height="12.5" Stretch="Uniform" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="TabMemText" Text="内存" Foreground="{DynamicResource TextPrimary}" FontSize="11.5" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="TabNetIndicator" Grid.Column="1" CornerRadius="8" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Cursor="Hand" MouseLeftButtonDown="TabNet_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,5">
+                                <Path x:Name="TabNetIcon" Data="{StaticResource IconGlobe}" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.5" StrokeLineJoin="Round" Fill="Transparent" Width="12.5" Height="12.5" Stretch="Uniform" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="TabNetText" Text="网络" Foreground="{DynamicResource TextSecondary}" FontSize="11.5" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- 3.5 非管理员单行极简提权提示 -->
+                <Border x:Name="ElevationBanner" Grid.Row="3" Visibility="Collapsed" Margin="0,0,0,7" Padding="9,5.5" CornerRadius="{DynamicResource CardRadius}" Background="#18F59E0B" BorderBrush="#44F59E0B" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Ellipse Grid.Column="0" Width="5.5" Height="5.5" Fill="#FFF59E0B" Margin="0,0,6.5,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="需管理员权限以显示单进程网速" Foreground="{DynamicResource TextPrimary}" FontSize="10.5" Opacity="0.9" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <Button Grid.Column="2" Content="开启" Margin="8,0,0,0" Padding="8.5,2.5" FontSize="10.5" FontWeight="SemiBold" Foreground="#FF18181B" Background="#FFF59E0B" Cursor="Hand" Click="BtnElevateForNet_Click">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="ebd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="ebd" Property="Background" Value="#FFFBBF24"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- 4. 防误触极简进程与网速列表 -->
+                <Border Grid.Row="4" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Padding="4,3,3,3">
+                    <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+                            <ItemsControl x:Name="ProcItemsControl">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="RowCard" CornerRadius="7.5" Background="Transparent" Margin="0,1" Padding="7,5,7,4" MouseLeave="RowCard_MouseLeave">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+
+                                                <Grid Grid.Row="0" MinHeight="30">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="25"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- 图标 / 莫兰迪首字母徽章 -->
+                                                    <Grid Grid.Column="0" Width="25" Height="25" VerticalAlignment="Center">
+                                                        <Border x:Name="IconAvatar" Visibility="Collapsed" Width="25" Height="25" CornerRadius="6.5" Background="{DynamicResource SurfaceCardAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                                                            <Image Source="{Binding Icon, Mode=OneWay}" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                        </Border>
+                                                        <Border x:Name="MonogramAvatar" Width="25" Height="25" CornerRadius="6.5" Background="{Binding AvatarBrush, Mode=OneWay}" BorderBrush="#36FFFFFF" BorderThickness="1">
+                                                            <TextBlock Text="{Binding Monogram, Mode=OneWay}" Foreground="#FFF8FAFC" FontFamily="{DynamicResource DisplayFont}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <!-- 进程名 + 计数微标 + 副指标 -->
+                                                    <StackPanel Grid.Column="1" Margin="8.5,0,6,0" VerticalAlignment="Center">
+                                                        <Grid HorizontalAlignment="Left">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding DisplayName, Mode=OneWay}" Foreground="{DynamicResource TextPrimary}" FontSize="11.8" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding CountBadgeText, Mode=OneWay}" Visibility="{Binding CountBadgeVisibility, Mode=OneWay}" Foreground="{DynamicResource TextMuted}" FontFamily="{DynamicResource MonoFont}" FontSize="9.6" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding SubLineText, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}" FontSize="10" Opacity="0.86" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                                    </StackPanel>
+
+                                                    <!-- 右对齐等宽读数 -->
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="4,0,0,0">
+                                                        <TextBlock x:Name="TxtPrimaryMetric" Text="{Binding PrimaryMetric, Mode=OneWay}" Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                                        <TextBlock x:Name="TxtSecondaryMetric" Text="{Binding SecondaryMetric, Mode=OneWay}" Foreground="{DynamicResource UpAccent}" FontFamily="{DynamicResource MonoFont}" FontSize="9.8" HorizontalAlignment="Right" Margin="0,1,0,0" Visibility="{Binding SecondaryMetricVisibility, Mode=OneWay}"/>
+                                                    </StackPanel>
+
+                                                    <!-- 悬停浮现的极低调幽灵图标 / 点击 × 就地确认胶囊 -->
+                                                    <Grid Grid.Column="3" VerticalAlignment="Center">
+                                                        <StackPanel x:Name="HoverActionsPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="5,0,0,0" Visibility="Collapsed">
+                                                            <Button ToolTip="打开文件所在位置" Tag="{Binding Mode=OneWay}" Style="{StaticResource RowGhostBtn}" Visibility="{Binding LocateVisibility, Mode=OneWay}" Click="BtnLocateFile_Click">
+                                                                <Path Data="{StaticResource IconFolder}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}, Mode=OneWay}" StrokeThickness="1.5" StrokeLineJoin="Round" Fill="Transparent" Width="11.5" Height="11.5" Stretch="Uniform"/>
+                                                            </Button>
+                                                            <Button ToolTip="结束进程" Tag="{Binding Mode=OneWay}" Style="{StaticResource RowDangerGhostBtn}" Margin="2,0,0,0" Visibility="{Binding KillIconVisibility, Mode=OneWay}" Click="BtnArmKill_Click">
+                                                                <Path Data="{StaticResource IconCloseX}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}, Mode=OneWay}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="9" Height="9" Stretch="Uniform"/>
+                                                            </Button>
+                                                            <Border Width="22" Height="22" Margin="2,0,0,0" Background="Transparent" ToolTip="核心进程已受保护" Visibility="{Binding ShieldVisibility, Mode=OneWay}">
+                                                                <Path Data="{StaticResource IconShield}" Stroke="{DynamicResource TextMuted}" StrokeThickness="1.45" StrokeLineJoin="Round" Fill="Transparent" Opacity="0.7" Width="11" Height="11" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <Button x:Name="BtnConfirmKill" Tag="{Binding Mode=OneWay}" Content="确认结束" Style="{StaticResource ConfirmKillPillBtn}" Margin="5,0,0,0" Visibility="Collapsed" Click="BtnConfirmKill_Click"/>
+                                                    </Grid>
+                                                </Grid>
+
+                                                <ProgressBar x:Name="FilamentBar" Grid.Row="1" Margin="33.5,3.5,0,0" Style="{StaticResource FilamentProgressBar}" Value="{Binding BarRatio, Mode=OneWay}"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding HasIcon, Mode=OneWay}" Value="True">
+                                                <Setter TargetName="IconAvatar" Property="Visibility" Value="Visible"/>
+                                                <Setter TargetName="MonogramAvatar" Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <Trigger SourceName="RowCard" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="RowCard" Property="Background" Value="{DynamicResource SurfaceHover}"/>
+                                            </Trigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsMouseOver, ElementName=RowCard, Mode=OneWay}" Value="True"/>
+                                                    <Condition Binding="{Binding IsArmed, Mode=OneWay}" Value="False"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="HoverActionsPanel" Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                            <DataTrigger Binding="{Binding IsArmed, Mode=OneWay}" Value="True">
+                                                <Setter TargetName="RowCard" Property="Background" Value="{DynamicResource SurfaceHover}"/>
+                                                <Setter TargetName="HoverActionsPanel" Property="Visibility" Value="Collapsed"/>
+                                                <Setter TargetName="BtnConfirmKill" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsNetMode, Mode=OneWay}" Value="True">
+                                                <Setter TargetName="FilamentBar" Property="Foreground" Value="{DynamicResource DownAccent}"/>
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsNetMode, Mode=OneWay}" Value="True"/>
+                                                    <Condition Binding="{Binding IsPrimaryActive, Mode=OneWay}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="TxtPrimaryMetric" Property="Foreground" Value="{DynamicResource DownAccent}"/>
+                                                <Setter TargetName="TxtPrimaryMetric" Property="Opacity" Value="1"/>
+                                            </MultiDataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsNetMode, Mode=OneWay}" Value="True"/>
+                                                    <Condition Binding="{Binding IsPrimaryActive, Mode=OneWay}" Value="False"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="TxtPrimaryMetric" Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                <Setter TargetName="TxtPrimaryMetric" Property="Opacity" Value="0.48"/>
+                                            </MultiDataTrigger>
+                                            <DataTrigger Binding="{Binding IsSecondaryActive, Mode=OneWay}" Value="False">
+                                                <Setter TargetName="TxtSecondaryMetric" Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                <Setter TargetName="TxtSecondaryMetric" Property="Opacity" Value="0.45"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- 首次无缓存极简骨架 -->
+                        <StackPanel x:Name="LoadingOverlay" Visibility="Collapsed" VerticalAlignment="Center" Margin="14,0">
+                            <Border Height="28" CornerRadius="7" Background="{DynamicResource BarTrack}" Opacity="0.65" Margin="0,0,0,6"/>
+                            <Border Height="28" CornerRadius="7" Background="{DynamicResource BarTrack}" Opacity="0.46" Margin="0,0,0,6"/>
+                            <Border Height="28" CornerRadius="7" Background="{DynamicResource BarTrack}" Opacity="0.3" Margin="0,0,0,9"/>
+                            <TextBlock Text="正在采集进程与网速…" Foreground="{DynamicResource TextMuted}" FontSize="11" HorizontalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- 空状态 -->
+                        <StackPanel x:Name="EmptyStateOverlay" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <Path Data="{StaticResource IconGlobe}" Stroke="{DynamicResource TextMuted}" StrokeThickness="1.4" Fill="Transparent" Opacity="0.55" Width="19" Height="19" Stretch="Uniform" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtEmptyHint" Text="暂无活跃联网进程" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,6,0,0" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 5. 极简底部工具栏：清缓存 | 任务管理器 | 刷新 -->
+                <Grid Grid.Row="5" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Button x:Name="BtnCleanJunk" Grid.Column="0" Style="{StaticResource GhostPillBtn}" Padding="9,6" Margin="0,0,6,0" Click="BtnCleanJunk_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconBroom}" Fill="{DynamicResource TextSecondary}" Width="11.5" Height="11.5" Stretch="Uniform" Margin="0,0,5,0"/>
+                            <TextBlock x:Name="TxtCleanJunkLabel" Text="清缓存" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Grid.Column="1" Style="{StaticResource GhostPillBtn}" Padding="9,6" Margin="0,0,6,0" Click="BtnTaskMgr_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconActivity}" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.65" StrokeLineJoin="Round" Width="11.5" Height="11.5" Stretch="Uniform" Margin="0,0,5,0"/>
+                            <TextBlock Text="任务管理器" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="BtnRefresh" Grid.Column="2" ToolTip="刷新" Style="{StaticResource GhostPillBtn}" Padding="8.5,6" Click="BtnRefresh_Click">
+                        <Path x:Name="RefreshIcon" Data="{StaticResource IconRefresh}" Fill="{DynamicResource TextSecondary}" Width="11.5" Height="11.5" Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform>
+                                <RotateTransform x:Name="RefreshRotate" Angle="0"/>
+                            </Path.RenderTransform>
+                        </Path>
+                    </Button>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
